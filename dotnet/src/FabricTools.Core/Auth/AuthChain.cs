@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Azure.Core;
 using Azure.Identity;
 using Azure.Identity.Broker;
+using FabricTools.Clients;
 using FabricTools.Ui;
 
 namespace FabricTools.Auth;
@@ -41,8 +42,19 @@ public static partial class AuthChain
     internal static readonly TimeSpan SilentBrokerTimeout = TimeSpan.FromSeconds(10);
     internal static readonly TimeSpan InteractiveBrokerTimeout = TimeSpan.FromSeconds(45);
 
-    public static TokenCredential CreateCredential(AuthChainSettings? settings = null) =>
-        new ChainedTokenCredential([.. BuildSteps(settings ?? AuthChainSettings.Detect()).Select(s => s.Credential)]);
+    /// <summary>
+    /// Build the chain, or under <c>FABRIC_TOOLS_ENDPOINT</c> a <see cref="LocalEndpointCredential"/> with the fake
+    /// token (no Azure credential, cache or auth record is touched).
+    /// </summary>
+    public static TokenCredential CreateCredential(AuthChainSettings? settings = null, Func<string, string?>? getEnv = null)
+    {
+        if (ServiceEndpoints.Resolve(getEnv).Token is { } fake)
+        {
+            return new LocalEndpointCredential(fake);
+        }
+
+        return new ChainedTokenCredential([.. BuildSteps(settings ?? AuthChainSettings.Detect()).Select(s => s.Credential)]);
+    }
 
     public static IReadOnlyList<AuthStep> BuildSteps(AuthChainSettings settings)
     {

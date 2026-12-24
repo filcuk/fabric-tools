@@ -654,6 +654,58 @@ def notebook_cases() -> list[dict[str, Any]]:
     return out
 
 
+ENDPOINT_INPUTS = [
+    {},
+    {"FABRIC_TOOLS_ENDPOINT": "   "},
+    {"FABRIC_TOOLS_ENDPOINT": "http://127.0.0.1:5080"},
+    {"FABRIC_TOOLS_ENDPOINT": " https://localhost:8443// "},
+    {"FABRIC_TOOLS_ENDPOINT": "http://[::1]:5080/"},
+    {"FABRIC_TOOLS_ENDPOINT": "http://LOCALHOST"},
+    {"FABRIC_TOOLS_ENDPOINT": "https://api.fabric.microsoft.com"},
+    {"FABRIC_TOOLS_ENDPOINT": "http://10.0.0.5:5080"},
+    {"FABRIC_TOOLS_ENDPOINT": "http://127.0.0.1.evil.com"},
+    {"FABRIC_TOOLS_ENDPOINT": "ftp://127.0.0.1"},
+    {"FABRIC_TOOLS_ENDPOINT": "127.0.0.1:5080"},
+    {"FABRIC_TOOLS_ENDPOINT": "http://"},
+    {"FABRIC_TOOLS_ENDPOINT": "http://127.0.0.1:notaport"},
+    {"FABRIC_TOOLS_ENDPOINT": "http://127.0.0.1:5080/?x=1"},
+    {"FABRIC_TOOLS_ENDPOINT": "http://127.0.0.1:5080/#frag"},
+    {"FABRIC_TOOLS_TOKEN": "abc"},
+    {"FABRIC_TOOLS_ENDPOINT": "http://127.0.0.1:5080", "FABRIC_TOOLS_TOKEN": "abc"},
+]
+ENDPOINT_WORKSPACE = "10000000-0000-4000-8000-000000000001"
+
+
+def endpoint_cases() -> list[dict[str, Any]]:
+    from fabric_tools.endpoint import (
+        EndpointError,
+        confirm_note,
+        endpoint_override,
+        fabric_base_url,
+        fake_token,
+        powerbi_base_url,
+        xmla_data_source,
+    )
+
+    out: list[dict[str, Any]] = []
+    for env in ENDPOINT_INPUTS:
+        get_env = env.get
+        case: dict[str, Any] = {"env": env}
+        try:
+            case["endpoint"] = endpoint_override(get_env)
+        except EndpointError as exc:
+            case["error"] = str(exc)
+            out.append(case)
+            continue
+        case["fabric"] = fabric_base_url("<default>", get_env)
+        case["powerBi"] = powerbi_base_url("<default>", get_env)
+        case["xmla"] = xmla_data_source(ENDPOINT_WORKSPACE, get_env)
+        case["confirmNote"] = confirm_note(get_env)
+        case["token"] = fake_token(get_env) if case["endpoint"] else None
+        out.append(case)
+    return out
+
+
 def build_all() -> dict[str, str]:
     """Return fixture file path (relative to ``fixtures/``) → text (LF newlines)."""
     pack_text, inspect_line = manifest_fixture()
@@ -665,6 +717,9 @@ def build_all() -> dict[str, str]:
         "manifest/cases.json": _dump(manifest_meta),
         "notebook/cases.json": _dump(
             {"remote": DEPENDENCY_REMOTE, "cases": notebook_cases()}
+        ),
+        "endpoint/cases.json": _dump(
+            {"workspaceId": ENDPOINT_WORKSPACE, "cases": endpoint_cases()}
         ),
     }
 

@@ -185,16 +185,48 @@ public class FabricClientTests
         Assert.Equal("Response was not valid JSON", exc.BaseMessage);
     }
 
-    [Fact]
-    public void RunDataflowApplyChanges_PollsJobInstance()
+    private static MockHttp ApplyChangesHttp(params string[] statuses)
     {
-        var http = new MockHttp(r => r.Method == HttpMethod.Post
-            ? Respond(202, null, ("Location", OpLocation), ("Retry-After", "1"))
-            : Respond(200, O("""{"status":"Succeeded"}""")));
+        var queue = new Queue<string>(statuses);
+        MockHttp? http = null;
+        http = new MockHttp(r =>
+        {
+            Assert.True(http!.Requests.Count <= 10, "apply changes kept polling");
+            return r.Method == HttpMethod.Post
+                ? Respond(202, null, ("Location", "https://api.fabric.microsoft.com/v1/workspaces/ws/items/df/jobs/instances/job-1"), ("Retry-After", "1"))
+                : Respond(200, new JsonObject { ["id"] = "job-1", ["status"] = queue.Dequeue() });
+        });
+        return http;
+    }
+
+    [Fact]
+    public void RunDataflowApplyChanges_PollsJobInstanceUntilCompleted()
+    {
+        var http = ApplyChangesHttp("InProgress", "Completed");
         using var client = http.Fabric();
-        client.RunDataflowApplyChanges("ws", "df");
+        Assert.Equal("Completed", client.RunDataflowApplyChanges("ws", "df").Str("status"));
         Assert.EndsWith("/workspaces/ws/dataflows/df/jobs/applyChanges/instances", http.Requests[0].Path, StringComparison.Ordinal);
         Assert.Equal(string.Empty, http.Requests[0].Body);
+        Assert.All(http.Requests.Skip(1), r => Assert.EndsWith("/workspaces/ws/items/df/jobs/instances/job-1", r.Path, StringComparison.Ordinal));
+        Assert.Equal(3, http.Requests.Count);
+        Assert.Equal([1, FabricClient.DefaultRetryAfterSeconds], http.Sleeps);
+    }
+
+    [Fact]
+    public void RunDataflowApplyChanges_FailedJobThrows()
+    {
+        var http = ApplyChangesHttp("InProgress", "Failed");
+        using var client = http.Fabric();
+        Assert.Throws<FabricApiException>(() => client.RunDataflowApplyChanges("ws", "df"));
+    }
+
+    [Fact]
+    public void OperationAndJobStatuses_AreSeparate()
+    {
+        Assert.False(JobStatus.IsFailed(OperationStatus.Succeeded));
+        Assert.NotEqual(JobStatus.Completed, OperationStatus.Succeeded);
+        Assert.True(JobStatus.IsFailed("Deduped"));
+        Assert.False(OperationStatus.IsFailed("Deduped"));
     }
 
     [Fact]

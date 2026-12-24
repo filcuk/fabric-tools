@@ -1,9 +1,11 @@
 using System.CommandLine;
 using System.CommandLine.Help;
 using System.CommandLine.Invocation;
+using System.CommandLine.Parsing;
 using System.Reflection;
 using FabricTools.Cli.Commands;
 using FabricTools.Cli.Help;
+using FabricTools.Clients;
 using FabricTools.Ui;
 using Spectre.Console;
 
@@ -21,15 +23,33 @@ public static class CliApp
     /// <summary>Product version without build metadata (e.g. <c>0.7.0</c>).</summary>
     public static string Version { get; } = ReadVersion();
 
+    /// <summary>Top-level commands that never call Fabric / Power BI; an invalid endpoint override must not stop them.</summary>
+    private static readonly HashSet<string> LocalOnlyCommands = new(StringComparer.Ordinal) { "env", "setup", "manifest" };
+
     public static int Run(string[] args) => Invoke(args, Console.Out, Console.Error);
 
     /// <summary>Parse and invoke with explicit writers (tests pass <see cref="StringWriter"/>s).</summary>
-    public static int Invoke(string[] args, TextWriter output, TextWriter error)
+    public static int Invoke(string[] args, TextWriter output, TextWriter error, Func<string, string?>? getEnv = null)
     {
         var parse = Build().Parse(args);
         if (parse.Action is ParseErrorAction)
         {
             return ReportUsageError(parse, ConsoleFor(error));
+        }
+
+        // Like the Typer root callback: fail fast (user error, before any request) on an invalid override.
+        if (TopLevelCommand(parse) is { } top && !LocalOnlyCommands.Contains(top.Name))
+        {
+            try
+            {
+                ServiceEndpoints.Resolve(getEnv);
+            }
+            catch (EndpointException exc)
+            {
+                ActivityStatus.Clear();
+                ConsoleFor(error).Write(Panels.Build(exc.Message, Palette.Error, "Error", "Operation failed."));
+                return ExitCodes.User;
+            }
         }
 
         return parse.Invoke(new InvocationConfiguration
@@ -77,6 +97,22 @@ public static class CliApp
         // Bare `fabric-tools` lists commands (exit 0); the double-click wizard arrives with interactive mode.
         root.SetAction(parse => ShowHelp(parse, ExitCodes.Ok));
         return root;
+    }
+
+    private static Command? TopLevelCommand(ParseResult parse)
+    {
+        Command? top = null;
+        for (var result = parse.CommandResult; result is not null; result = result.Parent as CommandResult)
+        {
+            if (result.Command is RootCommand)
+            {
+                return top;
+            }
+
+            top = result.Command;
+        }
+
+        return null;
     }
 
     /// <summary>Action for command groups: bare invocation prints help and exits 2, like Click.</summary>

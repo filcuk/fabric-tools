@@ -19,22 +19,25 @@ public sealed class FabricClient : IDisposable
 {
     public const string DefaultBaseUrl = "https://api.fabric.microsoft.com/v1";
     public const int DefaultRetryAfterSeconds = 5;
-    public const string JobStatusCompleted = "Completed";
-
-    private static readonly HashSet<string> JobFailedStatuses = ["Failed", "Cancelled", "Canceled", "Deduped"];
-
     private readonly RestTransport _transport;
     private readonly Action<int> _sleep;
 
+    /// <summary>
+    /// <paramref name="endpoints"/> defaults to <see cref="ServiceEndpoints.Resolve"/> (environment). Explicit
+    /// <paramref name="baseUrl"/> / <paramref name="getToken"/> win; under an override the default token is the fake one.
+    /// </summary>
     public FabricClient(
         TokenProvider? getToken = null,
-        string baseUrl = DefaultBaseUrl,
+        string? baseUrl = null,
         HttpMessageHandler? handler = null,
         Action<int>? sleep = null,
-        TimeSpan? timeout = null)
+        TimeSpan? timeout = null,
+        ServiceEndpoints? endpoints = null)
     {
-        _transport = new RestTransport(getToken ?? TokenProviders.For(scope: AuthScopes.Fabric), handler, timeout);
-        BaseUrl = baseUrl.TrimEnd('/');
+        endpoints ??= ServiceEndpoints.Resolve();
+        getToken ??= endpoints.Token is { } fake ? () => fake : TokenProviders.For(scope: AuthScopes.Fabric);
+        _transport = new RestTransport(getToken, handler, timeout);
+        BaseUrl = (baseUrl ?? endpoints.FabricBaseUrl).TrimEnd('/');
         _sleep = sleep ?? (seconds => Thread.Sleep(TimeSpan.FromSeconds(seconds)));
     }
 
@@ -95,17 +98,28 @@ public sealed class FabricClient : IDisposable
             string.IsNullOrEmpty(type) ? null : new Dictionary<string, string> { ["type"] = type });
 
     /// <summary>
-    /// Dataflow Apply Changes job, waited (UI Save / publish for refresh). User identity only; this
-    /// Fabric API does not support service principals.
+    /// Dataflow Apply Changes job, waited (UI Save / publish for refresh). The <c>Location</c> is a job instance,
+    /// so it is polled with <see cref="WaitForItemJob"/> (ends on <c>Completed</c>), not as an operation. User
+    /// identity only; this Fabric API does not support service principals.
     /// </summary>
-    public JsonNode? RunDataflowApplyChanges(string workspaceId, string dataflowId) =>
-        Request(HttpMethod.Post, $"/workspaces/{workspaceId}/dataflows/{dataflowId}/jobs/applyChanges/instances");
+    public JsonObject RunDataflowApplyChanges(string workspaceId, string dataflowId) =>
+        WaitForItemJob(StartItemJob(
+            $"/workspaces/{workspaceId}/dataflows/{dataflowId}/jobs/applyChanges/instances",
+            workspaceId,
+            dataflowId,
+            "ApplyChanges",
+            body: null));
 
     /// <summary>POST …/items/{id}/jobs/{jobType}/instances (no wait); poll with <see cref="WaitForItemJob"/>.</summary>
     public ItemJobStart RunOnDemandItemJob(string workspaceId, string itemId, string jobType, JsonObject? executionData = null)
     {
         var body = executionData is { Count: > 0 } ? new JsonObject { ["executionData"] = executionData.DeepClone() } : null;
-        var response = Send(HttpMethod.Post, $"/workspaces/{workspaceId}/items/{itemId}/jobs/{jobType}/instances", json: body);
+        return StartItemJob($"/workspaces/{workspaceId}/items/{itemId}/jobs/{jobType}/instances", workspaceId, itemId, jobType, body);
+    }
+
+    private ItemJobStart StartItemJob(string path, string workspaceId, string itemId, string jobType, JsonObject? body)
+    {
+        var response = Send(HttpMethod.Post, path, json: body);
         if (response.StatusCode is not (200 or 201 or 202))
         {
             throw ApiError(response);
@@ -164,12 +178,12 @@ public sealed class FabricClient : IDisposable
             }
 
             var status = payload.Str("status");
-            if (status == JobStatusCompleted)
+            if (status == JobStatus.Completed)
             {
                 return payload;
             }
 
-            if (status is not null && JobFailedStatuses.Contains(status))
+            if (JobStatus.IsFailed(status))
             {
                 throw JobFailure(payload, status);
             }
@@ -309,12 +323,12 @@ public sealed class FabricClient : IDisposable
                 return payload;
             }
 
-            if (status == "Succeeded")
+            if (status == OperationStatus.Succeeded)
             {
                 return FetchOperationResult(operationId, state, payload);
             }
 
-            if (status is "Failed" or "Canceled")
+            if (OperationStatus.IsFailed(status))
             {
                 var error = payload.Obj("error");
                 var message = error.Str("message") is { Length: > 0 } m ? m : "Fabric long-running operation failed";

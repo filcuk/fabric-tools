@@ -1,0 +1,141 @@
+{
+  "workspaceId": "10000000-0000-4000-8000-000000000001",
+  "cases": [
+    {
+      "env": {},
+      "endpoint": null,
+      "fabric": "<default>",
+      "powerBi": "<default>",
+      "xmla": null,
+      "confirmNote": null,
+      "token": null
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_ENDPOINT": "   "
+      },
+      "endpoint": null,
+      "fabric": "<default>",
+      "powerBi": "<default>",
+      "xmla": null,
+      "confirmNote": null,
+      "token": null
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_ENDPOINT": "http://127.0.0.1:5080"
+      },
+      "endpoint": "http://127.0.0.1:5080",
+      "fabric": "http://127.0.0.1:5080/v1",
+      "powerBi": "http://127.0.0.1:5080/v1.0/myorg",
+      "xmla": "http://127.0.0.1:5080/xmla/10000000-0000-4000-8000-000000000001",
+      "confirmNote": "Local endpoint http://127.0.0.1:5080 (FABRIC_TOOLS_ENDPOINT); no Azure sign-in.",
+      "token": "eyJhbGciOiAibm9uZSIsICJ0eXAiOiAiSldUIn0.eyJhdWQiOiAiZmFicmljLXRvb2xzLWxvY2FsIiwgInRpZCI6ICIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDAiLCAib2lkIjogIjAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMCJ9."
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_ENDPOINT": " https://localhost:8443// "
+      },
+      "endpoint": "https://localhost:8443",
+      "fabric": "https://localhost:8443/v1",
+      "powerBi": "https://localhost:8443/v1.0/myorg",
+      "xmla": "https://localhost:8443/xmla/10000000-0000-4000-8000-000000000001",
+      "confirmNote": "Local endpoint https://localhost:8443 (FABRIC_TOOLS_ENDPOINT); no Azure sign-in.",
+      "token": "eyJhbGciOiAibm9uZSIsICJ0eXAiOiAiSldUIn0.eyJhdWQiOiAiZmFicmljLXRvb2xzLWxvY2FsIiwgInRpZCI6ICIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDAiLCAib2lkIjogIjAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMCJ9."
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_ENDPOINT": "http://[::1]:5080/"
+      },
+      "endpoint": "http://[::1]:5080",
+      "fabric": "http://[::1]:5080/v1",
+      "powerBi": "http://[::1]:5080/v1.0/myorg",
+      "xmla": "http://[::1]:5080/xmla/10000000-0000-4000-8000-000000000001",
+      "confirmNote": "Local endpoint http://[::1]:5080 (FABRIC_TOOLS_ENDPOINT); no Azure sign-in.",
+      "token": "eyJhbGciOiAibm9uZSIsICJ0eXAiOiAiSldUIn0.eyJhdWQiOiAiZmFicmljLXRvb2xzLWxvY2FsIiwgInRpZCI6ICIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDAiLCAib2lkIjogIjAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMCJ9."
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_ENDPOINT": "http://LOCALHOST"
+      },
+      "endpoint": "http://LOCALHOST",
+      "fabric": "http://LOCALHOST/v1",
+      "powerBi": "http://LOCALHOST/v1.0/myorg",
+      "xmla": "http://LOCALHOST/xmla/10000000-0000-4000-8000-000000000001",
+      "confirmNote": "Local endpoint http://LOCALHOST (FABRIC_TOOLS_ENDPOINT); no Azure sign-in.",
+      "token": "eyJhbGciOiAibm9uZSIsICJ0eXAiOiAiSldUIn0.eyJhdWQiOiAiZmFicmljLXRvb2xzLWxvY2FsIiwgInRpZCI6ICIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDAiLCAib2lkIjogIjAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMCJ9."
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_ENDPOINT": "https://api.fabric.microsoft.com"
+      },
+      "error": "FABRIC_TOOLS_ENDPOINT must point at a loopback host (127.0.0.1, ::1 or localhost); got 'api.fabric.microsoft.com'."
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_ENDPOINT": "http://10.0.0.5:5080"
+      },
+      "error": "FABRIC_TOOLS_ENDPOINT must point at a loopback host (127.0.0.1, ::1 or localhost); got '10.0.0.5'."
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_ENDPOINT": "http://127.0.0.1.evil.com"
+      },
+      "error": "FABRIC_TOOLS_ENDPOINT must point at a loopback host (127.0.0.1, ::1 or localhost); got '127.0.0.1.evil.com'."
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_ENDPOINT": "ftp://127.0.0.1"
+      },
+      "error": "FABRIC_TOOLS_ENDPOINT must be an absolute http or https URL (got 'ftp://127.0.0.1')."
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_ENDPOINT": "127.0.0.1:5080"
+      },
+      "error": "FABRIC_TOOLS_ENDPOINT must be an absolute http or https URL (got '127.0.0.1:5080')."
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_ENDPOINT": "http://"
+      },
+      "error": "FABRIC_TOOLS_ENDPOINT must be an absolute http or https URL (got 'http://')."
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_ENDPOINT": "http://127.0.0.1:notaport"
+      },
+      "error": "FABRIC_TOOLS_ENDPOINT must be an absolute http or https URL (got 'http://127.0.0.1:notaport')."
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_ENDPOINT": "http://127.0.0.1:5080/?x=1"
+      },
+      "error": "FABRIC_TOOLS_ENDPOINT must not contain a query or fragment (got 'http://127.0.0.1:5080/?x=1')."
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_ENDPOINT": "http://127.0.0.1:5080/#frag"
+      },
+      "error": "FABRIC_TOOLS_ENDPOINT must not contain a query or fragment (got 'http://127.0.0.1:5080/#frag')."
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_TOKEN": "abc"
+      },
+      "error": "FABRIC_TOOLS_TOKEN is only allowed with FABRIC_TOOLS_ENDPOINT."
+    },
+    {
+      "env": {
+        "FABRIC_TOOLS_ENDPOINT": "http://127.0.0.1:5080",
+        "FABRIC_TOOLS_TOKEN": "abc"
+      },
+      "endpoint": "http://127.0.0.1:5080",
+      "fabric": "http://127.0.0.1:5080/v1",
+      "powerBi": "http://127.0.0.1:5080/v1.0/myorg",
+      "xmla": "http://127.0.0.1:5080/xmla/10000000-0000-4000-8000-000000000001",
+      "confirmNote": "Local endpoint http://127.0.0.1:5080 (FABRIC_TOOLS_ENDPOINT); no Azure sign-in.",
+      "token": "abc"
+    }
+  ]
+}

@@ -32,15 +32,22 @@ public sealed class PowerBiClient : IDisposable
     private readonly RestTransport _transport;
     private readonly Action<int> _sleep;
 
+    /// <summary>
+    /// <paramref name="endpoints"/> defaults to <see cref="ServiceEndpoints.Resolve"/> (environment). Explicit
+    /// <paramref name="baseUrl"/> / <paramref name="getToken"/> win; under an override the default token is the fake one.
+    /// </summary>
     public PowerBiClient(
         TokenProvider? getToken = null,
-        string baseUrl = DefaultBaseUrl,
+        string? baseUrl = null,
         HttpMessageHandler? handler = null,
         Action<int>? sleep = null,
-        TimeSpan? timeout = null)
+        TimeSpan? timeout = null,
+        ServiceEndpoints? endpoints = null)
     {
-        _transport = new RestTransport(getToken ?? TokenProviders.For(scope: AuthScopes.PowerBi), handler, timeout);
-        BaseUrl = baseUrl.TrimEnd('/');
+        endpoints ??= ServiceEndpoints.Resolve();
+        getToken ??= endpoints.Token is { } fake ? () => fake : TokenProviders.For(scope: AuthScopes.PowerBi);
+        _transport = new RestTransport(getToken, handler, timeout);
+        BaseUrl = (baseUrl ?? endpoints.PowerBiBaseUrl).TrimEnd('/');
         _sleep = sleep ?? (seconds => Thread.Sleep(TimeSpan.FromSeconds(seconds)));
     }
 

@@ -1,3 +1,4 @@
+using FabricTools.Clients;
 using FabricTools.Display;
 using FabricTools.Platform;
 using FabricTools.Ui;
@@ -45,6 +46,11 @@ public static class EnvInfo
         new("FABRIC_TOOLS_XMLA_SCRIPT", "Override path to xmla_role_members.ps1 (RLS role membership).", EnvKind.Value),
         new("FABRIC_TOOLS_XMLA_TIMEOUT", "XMLA role-operation timeout in seconds (default 25).", EnvKind.Value),
         new("FABRIC_TOOLS_XMLA_CONNECT_TIMEOUT", "XMLA connect timeout in seconds (default 15; capped by overall timeout).", EnvKind.Value),
+        new(
+            ServiceEndpoints.EndpointEnv,
+            "Local emulator base URL (loopback only); redirects Fabric, Power BI and XMLA and skips Azure sign-in.",
+            EnvKind.Value),
+        new(ServiceEndpoints.TokenEnv, $"Fake bearer token sent with {ServiceEndpoints.EndpointEnv} (value never printed).", EnvKind.Secret),
         new("AZURE_TENANT_ID", "Service principal tenant (with CLIENT_ID and CLIENT_SECRET).", EnvKind.Value),
         new("AZURE_CLIENT_ID", "Service principal application (client) id.", EnvKind.Value),
         new("AZURE_CLIENT_SECRET", "Service principal secret (value never printed).", EnvKind.Secret),
@@ -144,6 +150,16 @@ public static class EnvInfo
         console.Write(new Text(
             servicePrincipalConfigured ? "configured" : "not configured",
             servicePrincipalConfigured ? Palette.Ok : Palette.Dim));
+        console.Write(new Text("; endpoint="));
+        if (ServiceEndpoints.TryResolve(getEnv) is not { } endpoints)
+        {
+            console.Write(new Text("invalid", Palette.Warn));
+        }
+        else
+        {
+            console.Write(new Text(endpoints.Override ?? "default", endpoints.IsOverridden ? Palette.Ok : Palette.Dim));
+        }
+
         console.WriteLine();
     }
 

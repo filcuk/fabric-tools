@@ -1,5 +1,6 @@
 using Azure.Core;
 using Azure.Identity;
+using FabricTools.Clients;
 
 namespace FabricTools.Auth;
 
@@ -49,10 +50,15 @@ public static class TokenProviders
         };
     }
 
-    /// <summary>True when service principal env vars are all present.</summary>
+    /// <summary>True when service principal env vars are all present (ignored under <c>FABRIC_TOOLS_ENDPOINT</c>).</summary>
     public static bool ServicePrincipalConfigured(Func<string, string?>? getEnv = null)
     {
         getEnv ??= Environment.GetEnvironmentVariable;
+        if (ServiceEndpoints.TryResolve(getEnv)?.IsOverridden == true)
+        {
+            return false;
+        }
+
         return ServicePrincipalEnv.All(n => !string.IsNullOrEmpty(getEnv(n)));
     }
 

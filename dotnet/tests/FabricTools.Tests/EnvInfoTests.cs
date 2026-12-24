@@ -135,6 +135,6 @@ public class EnvInfoTests
         console.Profile.Width = 250;
         EnvInfo.PrintReport(servicePrincipalConfigured: false, console, Env(new() { ["FABRIC_TOOLS_READONLY"] = "yes" }));
         Assert.StartsWith("NAME", console.Lines[0], StringComparison.Ordinal);
-        Assert.Equal("Effective: read-only=on; service principal=not configured", console.Lines[^1].TrimEnd());
+        Assert.Equal("Effective: read-only=on; service principal=not configured; endpoint=default", console.Lines[^1].TrimEnd());
     }
 }

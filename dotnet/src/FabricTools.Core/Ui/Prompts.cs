@@ -1,3 +1,4 @@
+using FabricTools.Clients;
 using Spectre.Console;
 
 namespace FabricTools.Ui;
@@ -50,12 +51,21 @@ public static class Prompts
         }
     }
 
-    /// <summary>Prompt unless <paramref name="silent"/>; throw <see cref="ConfirmationAbortedException"/> on decline or interrupt.</summary>
-    public static void ConfirmOrAbort(string message, bool silent)
+    /// <summary>
+    /// Prompt unless <paramref name="silent"/>; throw <see cref="ConfirmationAbortedException"/> on decline or interrupt.
+    /// When <paramref name="remote"/> and <c>FABRIC_TOOLS_ENDPOINT</c> is active, the prompt starts with a line naming the
+    /// local endpoint (pass <c>remote: false</c> for local-only prompts such as manifest delete or setup).
+    /// </summary>
+    public static void ConfirmOrAbort(string message, bool silent, bool remote = true, Func<string, string?>? getEnv = null)
     {
         if (silent)
         {
             return;
+        }
+
+        if (remote && ServiceEndpoints.TryResolve(getEnv)?.ConfirmNote is { } note)
+        {
+            message = $"{note}\n{message}";
         }
 
         if (!Confirm(message))
