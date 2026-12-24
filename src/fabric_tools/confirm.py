@@ -116,10 +116,21 @@ def _normalize_report_download_path(path: Path) -> Path:
     return detect_report_path(path)
 
 
-def confirm_or_abort(message: str, *, silent: bool) -> None:
-    """Prompt unless ``silent``; abort on decline or interrupt."""
+def confirm_or_abort(message: str, *, silent: bool, remote: bool = True) -> None:
+    """Prompt unless ``silent``; abort on decline or interrupt.
+
+    When *remote* and ``FABRIC_TOOLS_ENDPOINT`` is active, the prompt starts with
+    a line naming the local endpoint (pass ``remote=False`` for local-only
+    prompts such as manifest delete or setup).
+    """
     if silent:
         return
+    if remote:
+        from fabric_tools.endpoint import confirm_note
+
+        note = confirm_note()
+        if note:
+            message = f"{note}\n{message}"
     if not prompt_confirm(message, default=False):
         raise ConfirmationAborted(CONFIRM_ABORT_MESSAGE)
 

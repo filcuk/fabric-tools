@@ -597,6 +597,7 @@ def perform_setup_update(*, silent: bool = False) -> dict[str, str | bool]:
     confirm_or_abort(
         f"Download and install fabric-tools {label} (current {result.current})?",
         silent=silent,
+        remote=False,
     )
 
     staging = update_staging_dir()

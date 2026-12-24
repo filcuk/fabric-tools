@@ -153,6 +153,21 @@ def _interactive_callback(value: bool) -> bool:
     return value
 
 
+# Commands that never call Fabric / Power BI; an invalid endpoint override must
+# not stop them (``env unset`` is how a user fixes it).
+_LOCAL_ONLY_COMMANDS = frozenset({"env", "setup", "manifest"})
+
+
+def _validate_endpoint_override() -> None:
+    """Fail fast (user error, before any request) on an invalid override."""
+    from fabric_tools.endpoint import EndpointError, endpoint_override
+
+    try:
+        endpoint_override()
+    except EndpointError as exc:
+        _exit_error(str(exc))
+
+
 @app.callback()
 def main(
     ctx: typer.Context,
@@ -177,6 +192,10 @@ def main(
     Run without arguments to list commands. Use ``--help`` on any command
     for parameters (required vs optional).
     """
+    command = ctx.invoked_subcommand
+    if interactive or (command is not None and command not in _LOCAL_ONLY_COMMANDS):
+        _validate_endpoint_override()
+
     if interactive:
         if ctx.invoked_subcommand is not None:
             _exit_error(

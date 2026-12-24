@@ -164,6 +164,21 @@ def auth_error_from_exception(exc: BaseException) -> AuthError:
     )
 
 
+class LocalEndpointCredential:
+    """Fake credential used under ``FABRIC_TOOLS_ENDPOINT`` (never contacts Azure)."""
+
+    def __init__(self, token: str) -> None:
+        self._token = token
+
+    def get_token(self, *scopes: str, **kwargs) -> AccessToken:
+        from azure.core.credentials import AccessToken
+
+        return AccessToken(self._token, 4102444800)  # 2100-01-01 UTC
+
+    def close(self) -> None:
+        return None
+
+
 class _PersistingAuthRecordCredential:
     """Wrap a credential and save ``AuthenticationRecord`` after a successful token."""
 
@@ -325,7 +340,15 @@ def create_credential() -> TokenCredential:
 
     Hard failures (including user cancel) are converted so the chain continues to the
     next method instead of aborting early.
+
+    Under ``FABRIC_TOOLS_ENDPOINT`` no Azure credential is built: a fake bearer
+    token (``FABRIC_TOOLS_TOKEN`` or an unsigned JWT) is returned instead.
     """
+    from fabric_tools.endpoint import endpoint_override, fake_token
+
+    if endpoint_override() is not None:
+        return LocalEndpointCredential(fake_token())
+
     from azure.identity import (
         ChainedTokenCredential,
         DeviceCodeCredential,
@@ -426,7 +449,14 @@ def token_provider(
 
 
 def service_principal_configured() -> bool:
-    """True when SP environment variables are all present."""
+    """True when SP environment variables are all present (ignored under override)."""
+    from fabric_tools.endpoint import EndpointError, endpoint_override
+
+    try:
+        if endpoint_override() is not None:
+            return False
+    except EndpointError:
+        pass
     return all(
         os.getenv(name)
         for name in ("AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET")

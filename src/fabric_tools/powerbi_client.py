@@ -68,12 +68,16 @@ class PowerBiClient:
         self,
         *,
         get_token: TokenProvider | None = None,
-        base_url: str = DEFAULT_BASE_URL,
+        base_url: str | None = None,
         timeout: float = 60.0,
         client: httpx.Client | None = None,
         sleep: Any = time.sleep,
     ) -> None:
         self._get_token = get_token or token_provider(scope=POWER_BI_SCOPE)
+        if base_url is None:
+            from fabric_tools.endpoint import powerbi_base_url
+
+            base_url = powerbi_base_url(DEFAULT_BASE_URL)
         self.base_url = base_url.rstrip("/")
         self._owns_client = client is None
         self._client = client or httpx.Client(timeout=timeout)

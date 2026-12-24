@@ -668,6 +668,7 @@ def invoke_xmla_roles(
     identity_provider: str = "AzureAD",
     member_type: str = "Auto",
     workspace_type: str | None = None,
+    workspace_id: str | None = None,
     data_source: str | None = None,
     offer_install: bool = True,
     silent: bool = False,
@@ -681,6 +682,9 @@ def invoke_xmla_roles(
 
     Pass ``check_module=False`` when the caller already ran
     :func:`ensure_sqlserver_module` (e.g. once before a batch, outside a spinner).
+
+    Under ``FABRIC_TOOLS_ENDPOINT`` the data source is
+    ``{endpoint}/xmla/{workspace_id}`` (no token-claim lookup for My workspace).
     """
     if sys.platform != "win32":
         raise XmlaRolesError(
@@ -704,6 +708,10 @@ def invoke_xmla_roles(
     # the long pole (AMO often ignores Connect Timeout in the connection string).
     run_timeout = min(timeout, float(connect_timeout) + 5.0)
 
+    if data_source is None and workspace_id:
+        from fabric_tools.endpoint import xmla_data_source
+
+        data_source = xmla_data_source(workspace_id)
     if data_source is None:
         tenant_id: str | None = None
         owner: str | None = None

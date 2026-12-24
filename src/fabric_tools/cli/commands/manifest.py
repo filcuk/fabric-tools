@@ -136,6 +136,7 @@ def manifest_delete(
         confirm_or_abort(
             f"Delete local manifest file {path}?",
             silent=silent,
+            remote=False,
         )
         delete_manifest_file(path)
     except ConfirmationAborted as exc:
@@ -181,7 +182,7 @@ def manifest_move(
             )
         else:
             message = f"Move local manifest file {source} to {dest}?"
-        confirm_or_abort(message, silent=silent)
+        confirm_or_abort(message, silent=silent, remote=False)
         move_manifest_file(source, dest)
     except ConfirmationAborted as exc:
         _exit_user_abort(exc)

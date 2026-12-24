@@ -11,9 +11,16 @@ from fabric_tools.colours import (
     STYLE_DIM,
     STYLE_HEADER,
     STYLE_OK,
+    STYLE_WARN,
     env_status_style,
 )
 from fabric_tools.display import DEFAULT_GUID_LENGTH, GUID_LENGTH_ENV
+from fabric_tools.endpoint import (
+    ENDPOINT_ENV,
+    TOKEN_ENV,
+    EndpointError,
+    endpoint_override,
+)
 from fabric_tools.readonly import READONLY_ENV, is_readonly_enabled
 from fabric_tools.update_check import DISABLE_UPDATE_CHECK_ENV
 
@@ -79,6 +86,17 @@ ENV_VAR_SPECS: tuple[EnvVarSpec, ...] = (
         "FABRIC_TOOLS_XMLA_CONNECT_TIMEOUT",
         "XMLA connect timeout in seconds (default 15; capped by overall timeout).",
         "value",
+    ),
+    EnvVarSpec(
+        ENDPOINT_ENV,
+        "Local emulator base URL (loopback only); redirects Fabric, Power BI and "
+        "XMLA and skips Azure sign-in.",
+        "value",
+    ),
+    EnvVarSpec(
+        TOKEN_ENV,
+        f"Fake bearer token sent with {ENDPOINT_ENV} (value never printed).",
+        "secret",
     ),
     EnvVarSpec(
         "AZURE_TENANT_ID",
@@ -210,6 +228,16 @@ def print_env_report() -> None:
         "configured" if sp else "not configured",
         style=STYLE_OK if sp else STYLE_DIM,
     )
+    summary.append("; endpoint=")
+    try:
+        endpoint = endpoint_override()
+    except EndpointError:
+        summary.append("invalid", style=STYLE_WARN)
+    else:
+        summary.append(
+            endpoint or "default",
+            style=STYLE_OK if endpoint else STYLE_DIM,
+        )
     console.print()
     console.print(summary)
 

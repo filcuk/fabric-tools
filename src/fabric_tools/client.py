@@ -68,12 +68,16 @@ class FabricClient:
         self,
         *,
         get_token: TokenProvider | None = None,
-        base_url: str = DEFAULT_BASE_URL,
+        base_url: str | None = None,
         timeout: float = 60.0,
         client: httpx.Client | None = None,
         sleep: Any = time.sleep,
     ) -> None:
         self._get_token = get_token or token_provider()
+        if base_url is None:
+            from fabric_tools.endpoint import fabric_base_url
+
+            base_url = fabric_base_url(DEFAULT_BASE_URL)
         self.base_url = base_url.rstrip("/")
         self._owns_client = client is None
         self._client = client or httpx.Client(timeout=timeout)
@@ -177,17 +181,22 @@ class FabricClient:
         self,
         workspace_id: str,
         dataflow_id: str,
-    ) -> Any:
+    ) -> dict[str, Any]:
         """POST Dataflow Apply Changes job and wait (UI Save / publish for refresh).
 
-        Uses ``/dataflows/{id}/jobs/applyChanges/instances``. Requires user
-        identity today (service principal is not supported by this Fabric API).
+        Uses ``/dataflows/{id}/jobs/applyChanges/instances``. The ``Location`` is a
+        job instance (``Completed`` / ``Failed`` / …), so it is polled with
+        :meth:`wait_for_item_job`, not as an LRO. Requires user identity today
+        (service principal is not supported by this Fabric API).
         """
-        return self.request(
-            "POST",
+        job = self._start_item_job(
             f"/workspaces/{workspace_id}/dataflows/{dataflow_id}"
             "/jobs/applyChanges/instances",
+            workspace_id=workspace_id,
+            item_id=dataflow_id,
+            job_type="ApplyChanges",
         )
+        return self.wait_for_item_job(job)
 
     def run_on_demand_item_job(
         self,
@@ -202,11 +211,25 @@ class FabricClient:
         Returns the accepted job; poll it with :meth:`wait_for_item_job`.
         """
         body = {"executionData": execution_data} if execution_data else None
-        response = self._send(
-            "POST",
+        return self._start_item_job(
             f"/workspaces/{workspace_id}/items/{item_id}/jobs/{job_type}/instances",
-            json=body,
+            workspace_id=workspace_id,
+            item_id=item_id,
+            job_type=job_type,
+            body=body,
         )
+
+    def _start_item_job(
+        self,
+        path: str,
+        *,
+        workspace_id: str,
+        item_id: str,
+        job_type: str,
+        body: dict[str, Any] | None = None,
+    ) -> ItemJobStart:
+        """POST a job-instance start path and return the accepted job (no wait)."""
+        response = self._send("POST", path, json=body)
         if response.status_code not in (200, 201, 202):
             self._raise_api_error(response)
         location = response.headers.get("Location") or None

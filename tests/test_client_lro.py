@@ -195,11 +195,11 @@ def test_lro_failure_clears_percent(monkeypatch: pytest.MonkeyPatch) -> None:
     assert percents == [None]
 
 
-def test_run_dataflow_apply_changes_polls_job_instance() -> None:
-    calls: list[str] = []
-
+def _apply_changes_handler(statuses: list[str], calls: list[str]):  # type: ignore[no-untyped-def]
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(f"{request.method} {request.url.path}")
+        if len(calls) > 10:
+            raise AssertionError("apply changes kept polling")
         if request.method == "POST" and request.url.path.endswith(
             "/jobs/applyChanges/instances"
         ):
@@ -214,11 +214,28 @@ def test_run_dataflow_apply_changes_polls_job_instance() -> None:
                 },
             )
         if request.url.path.endswith("/jobs/instances/job-1"):
-            return httpx.Response(200, json={"status": "Succeeded"})
+            return httpx.Response(200, json={"id": "job-1", "status": statuses.pop(0)})
         return httpx.Response(404)
+
+    return handler
+
+
+def test_run_dataflow_apply_changes_polls_job_instance() -> None:
+    calls: list[str] = []
+    handler = _apply_changes_handler(["InProgress", "Completed"], calls)
 
     with _client(httpx.MockTransport(handler)) as client:
         result = client.run_dataflow_apply_changes("ws", "df")
 
-    assert result is None or result.get("status") == "Succeeded"
-    assert any(c.startswith("POST ") and "applyChanges" in c for c in calls)
+    assert result["status"] == "Completed"
+    assert calls[0] == "POST /v1/workspaces/ws/dataflows/df/jobs/applyChanges/instances"
+    assert calls[1:] == ["GET /v1/workspaces/ws/items/df/jobs/instances/job-1"] * 2
+
+
+def test_run_dataflow_apply_changes_failed_raises() -> None:
+    calls: list[str] = []
+    handler = _apply_changes_handler(["InProgress", "Failed"], calls)
+
+    with _client(httpx.MockTransport(handler)) as client:
+        with pytest.raises(FabricApiError):
+            client.run_dataflow_apply_changes("ws", "df")

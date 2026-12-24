@@ -100,6 +100,8 @@ While a GitHub update check runs on a TTY, the full status block (Status through
 | `set (not enabled)` | yellow |
 | `unset` / `off` / `not configured` | dim |
 
+The `Effective:` summary line ends with `endpoint=`: the active `FABRIC_TOOLS_ENDPOINT` in green, `default` dim, or `invalid` yellow.
+
 ### Compare statuses
 
 | Status token | Style |
@@ -182,7 +184,7 @@ Stopping a spinner must not leave a blank line and must not cursor-up into the p
 
 **Never prompt under a live spinner.** Any yes/no prompt must run outside `busy`, or call `status.clear()` first — otherwise the spinner refresh erases the prompt and the CLI appears to hang while waiting on stdin. Do interactive pre-checks (e.g. SqlServer install offer) before entering a spinner.
 
-**Yes/no prompts:** use `confirm.prompt_confirm` / `confirm.confirm_or_abort` (not raw `typer.confirm`). The prompt text gets the same option / alias / `fabric-tools …` highlighting as panel bodies (`render_cli_prose`, plain when the stream is not a colour terminal). Interactive-wizard questions (questionary) cannot style part of a question, so keep flags and commands out of question text; print them on an `echo_cli_hint` line before the question instead. Decline and Ctrl+C/EOF both become a user abort: `ConfirmationAborted` + Warning panel `Aborted by user.`, never a red `Operation failed.` glued to `[y/N]:`. Sync exits go through `_exit_user_abort` so a stray `typer.Abort` is handled the same way.
+**Yes/no prompts:** use `confirm.prompt_confirm` / `confirm.confirm_or_abort` (not raw `typer.confirm`). The prompt text gets the same option / alias / `fabric-tools …` highlighting as panel bodies (`render_cli_prose`, plain when the stream is not a colour terminal). Interactive-wizard questions (questionary) cannot style part of a question, so keep flags and commands out of question text; print them on an `echo_cli_hint` line before the question instead. Decline and Ctrl+C/EOF both become a user abort: `ConfirmationAborted` + Warning panel `Aborted by user.`, never a red `Operation failed.` glued to `[y/N]:`. Sync exits go through `_exit_user_abort` so a stray `typer.Abort` is handled the same way. When `FABRIC_TOOLS_ENDPOINT` is active, `confirm_or_abort` puts a first line `Local endpoint <url> (FABRIC_TOOLS_ENDPOINT); no Azure sign-in.` above the question; local-only prompts (manifest delete/move, setup update) pass `remote=False` and omit it.
 
 XMLA role ops update the same spinner across stages (`connecting via XMLA` → `loading model` → `adding role member` / `saving model changes`, etc.) via stderr progress markers from `xmla_role_members.ps1`.
 

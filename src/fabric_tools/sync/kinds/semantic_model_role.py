@@ -136,8 +136,8 @@ def run_semantic_model_role_command(
 
     try:
         confirm_rows: list[tuple[str, str, str, str, str]] = []
-        # (workspace_name, model_name, model_id, ws_label, workspace_type)
-        resolved: list[tuple[str, str, str, str, str | None]] = []
+        # (workspace_name, model_name, model_id, ws_label, workspace_type, ws_id)
+        resolved: list[tuple[str, str, str, str, str | None, str]] = []
         with busy(status_detail("semantic-model", "resolving models")):
             for item in items:
                 assert item.target is not None and item.target.item_id is not None
@@ -186,6 +186,7 @@ def run_semantic_model_role_command(
                         item.target.item_id,
                         ws_label,
                         ws_type_str,
+                        item.target.workspace_id,
                     )
                 )
                 if action in {"member_add", "member_remove"}:
@@ -201,7 +202,7 @@ def run_semantic_model_role_command(
                     )
 
         if dry_run:
-            for _ws_name, model_name, model_id, ws_label, _ws_type in resolved:
+            for _ws_name, model_name, model_id, ws_label, _ws_type, _ws_id in resolved:
                 if action == "list":
                     typer.secho(
                         f"[dry-run] would list roles on semantic model "
@@ -241,7 +242,14 @@ def run_semantic_model_role_command(
                 outcomes: list[
                     tuple[str, str, str, XmlaRolesResult | XmlaRolesError]
                 ] = []
-                for ws_name, model_name, model_id, ws_label, ws_type in resolved:
+                for (
+                    ws_name,
+                    model_name,
+                    model_id,
+                    ws_label,
+                    ws_type,
+                    ws_id,
+                ) in resolved:
                     status_update(
                         status_detail(
                             "semantic-model",
@@ -268,6 +276,7 @@ def run_semantic_model_role_command(
                             role_name=role_name,
                             member_name=member_name,
                             workspace_type=ws_type,
+                            workspace_id=ws_id,
                             offer_install=False,
                             silent=silent,
                             on_progress=_on_progress,

@@ -41,7 +41,13 @@ def _blocked_sign_in(*_args: object, **_kwargs: object) -> None:
 @pytest.fixture(autouse=True)
 def _block_real_sign_in(monkeypatch: pytest.MonkeyPatch) -> None:
     """Fail fast instead of opening a browser / WAM prompt when a test forgets a fake."""
-    for name in ("AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET"):
+    for name in (
+        "AZURE_TENANT_ID",
+        "AZURE_CLIENT_ID",
+        "AZURE_CLIENT_SECRET",
+        "FABRIC_TOOLS_ENDPOINT",
+        "FABRIC_TOOLS_TOKEN",
+    ):
         monkeypatch.delenv(name, raising=False)
     for cls in _INTERACTIVE_CREDENTIALS:
         for method in ("get_token", "get_token_info", "authenticate"):
