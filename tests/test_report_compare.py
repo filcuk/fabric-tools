@@ -198,6 +198,7 @@ def test_compare_joined_file_identical(tmp_path: Path) -> None:
     results = compare_report(
         FakeClient(),
         WorkItem(Target(WS, REPORT), report),  # type: ignore[arg-type]
+        powerbi_client=FakePowerBi(dataset_id=MODEL),
     )
     assert len(results) == 2
     assert all(r.ok and r.identical for r in results)
