@@ -88,6 +88,35 @@ Notes:
 - Unsigned binaries may trigger SmartScreen warnings
 - Auth from the exe uses Windows WAM (when available), browser/device-code, or `AZURE_*` service principal env vars; tokens persist under `%LOCALAPPDATA%\fabric-tools`
 
+## .NET port (in progress)
+
+The CLI is being ported to .NET 10 under [`dotnet/`](dotnet/). The Python package stays the reference implementation and the shipped build until the port reaches parity; the CLI contract (`FLAGS.md`, `.ftdep` schema v3, exit codes, `DESIGN.md` output) must not change.
+
+Requirements: .NET SDK 10 (pinned via `dotnet/global.json`).
+
+```powershell
+cd dotnet
+dotnet build
+dotnet test
+dotnet format --verify-no-changes
+dotnet run --project src/FabricTools.Cli -- --help
+```
+
+Release-style exe (single file, self-contained, no runtime install or extraction cache):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build_exe_dotnet.ps1
+.\dist\dotnet\fabric-tools.exe --version
+```
+
+Notes:
+
+- Projects: `src/FabricTools.Core` (logic, mirrors `src/fabric_tools/`), `src/FabricTools.Cli` (System.CommandLine surface only), `tests/FabricTools.Tests` (xUnit)
+- Package versions are central in `dotnet/Directory.Packages.props`; the product version in `dotnet/Directory.Build.props` must match `src/fabric_tools/__init__.py`
+- Warnings are errors; `dotnet format` enforces `dotnet/.editorconfig`
+- Help output is rendered by `FabricTools.Cli.Help.HelpRenderer` (System.CommandLine's help builder cannot be themed)
+- CI: [`.github/workflows/dotnet.yml`](.github/workflows/dotnet.yml) runs format, build, test and publish on changes under `dotnet/`
+
 ## Point the `latest` tag
 
 The install docs use a fixed download URL keyed by the `latest` git tag (`…/releases/download/latest/fabric-tools.exe`). After publishing a version tag (for example `v0.6.0`), repoint `latest` to the same commit and force-push the tag:

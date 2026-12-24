@@ -1,0 +1,51 @@
+name: dotnet
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dotnet/**"
+      - "scripts/build_exe_dotnet.ps1"
+      - ".github/workflows/dotnet.yml"
+  pull_request:
+    paths:
+      - "dotnet/**"
+      - "scripts/build_exe_dotnet.ps1"
+      - ".github/workflows/dotnet.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: dotnet
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: dotnet/global.json
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Format
+        run: dotnet format --verify-no-changes --no-restore
+
+      - name: Build
+        run: dotnet build --no-restore -c Release
+
+      - name: Test
+        run: dotnet test --no-build -c Release
+
+      - name: Publish exe
+        working-directory: .
+        run: powershell -ExecutionPolicy Bypass -File .\scripts\build_exe_dotnet.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fabric-tools-dotnet
+          path: dist/dotnet/fabric-tools.exe

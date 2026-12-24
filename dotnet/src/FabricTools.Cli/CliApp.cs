@@ -1,0 +1,160 @@
+using System.CommandLine;
+using System.CommandLine.Help;
+using System.CommandLine.Invocation;
+using System.Reflection;
+using FabricTools.Cli.Commands;
+using FabricTools.Cli.Help;
+using FabricTools.Ui;
+using Spectre.Console;
+
+namespace FabricTools.Cli;
+
+/// <summary>Root command and entrypoint (mirrors <c>fabric_tools.cli.app</c>).</summary>
+public static class CliApp
+{
+    public const string ProgramName = "fabric-tools";
+    public const string Subtitle = "CLI for working with Microsoft Fabric artifacts.";
+
+    /// <summary>Click's exit code for usage errors and bare command groups.</summary>
+    public const int UsageErrorCode = 2;
+
+    /// <summary>Product version without build metadata (e.g. <c>0.7.0</c>).</summary>
+    public static string Version { get; } = ReadVersion();
+
+    public static int Run(string[] args) => Invoke(args, Console.Out, Console.Error);
+
+    /// <summary>Parse and invoke with explicit writers (tests pass <see cref="StringWriter"/>s).</summary>
+    public static int Invoke(string[] args, TextWriter output, TextWriter error)
+    {
+        var parse = Build().Parse(args);
+        if (parse.Action is ParseErrorAction)
+        {
+            return ReportUsageError(parse, ConsoleFor(error));
+        }
+
+        return parse.Invoke(new InvocationConfiguration
+        {
+            Output = output,
+            Error = error,
+            EnableDefaultExceptionHandler = true,
+        });
+    }
+
+    public static RootCommand Build()
+    {
+        var root = new RootCommand(Subtitle);
+
+        for (var i = root.Options.Count - 1; i >= 0; i--)
+        {
+            switch (root.Options[i])
+            {
+                // Replaced below so output is `fabric-tools 0.7.0` and -v works.
+                case VersionOption:
+                    root.Options.RemoveAt(i);
+                    break;
+
+                // Click/Typer accept only --help / -h.
+                case HelpOption help:
+                    foreach (var alias in help.Aliases.Where(a => a != "-h").ToList())
+                    {
+                        help.Aliases.Remove(alias);
+                    }
+
+                    help.Description = "Show this message and exit.";
+                    help.Action = new ThemedHelpAction();
+                    break;
+            }
+        }
+
+        root.Options.Add(new Option<bool>("--version", "-v")
+        {
+            Description = "Show version and exit.",
+            Action = new PrintVersionAction(),
+        });
+
+        root.Subcommands.Add(DebugCommand.Build());
+
+        // Bare `fabric-tools` lists commands (exit 0); the double-click wizard arrives with interactive mode.
+        root.SetAction(parse => ShowHelp(parse, ExitCodes.Ok));
+        return root;
+    }
+
+    /// <summary>Action for command groups: bare invocation prints help and exits 2, like Click.</summary>
+    internal static void ShowHelpWhenBare(Command group) => group.SetAction(parse => ShowHelp(parse, UsageErrorCode));
+
+    internal static IAnsiConsole ConsoleFor(TextWriter writer) =>
+        writer == Console.Out ? Consoles.Out
+        : writer == Console.Error ? Consoles.Err
+        : AnsiConsole.Create(new AnsiConsoleSettings { Out = new AnsiConsoleOutput(writer) });
+
+    private static int ShowHelp(ParseResult parse, int code)
+    {
+        WriteHelp(parse);
+        return code;
+    }
+
+    private static void WriteHelp(ParseResult parse)
+    {
+        var console = ConsoleFor(parse.InvocationConfiguration.Output);
+        var command = parse.CommandResult.Command;
+        if (command is RootCommand)
+        {
+            Banner.Print(Subtitle, console);
+        }
+
+        HelpRenderer.Write(console, command);
+    }
+
+    /// <summary>Click-style usage error: Usage line, then an Error panel; exit 2.</summary>
+    private static int ReportUsageError(ParseResult parse, IAnsiConsole console)
+    {
+        var command = parse.CommandResult.Command;
+        var unmatched = parse.UnmatchedTokens.ToHashSet(StringComparer.Ordinal);
+        var messages = parse.UnmatchedTokens.Select(token => UnmatchedTokenMessage(command, token))
+            .Concat(parse.Errors.Select(e => e.Message).Where(m => !unmatched.Any(t => m.Contains($"'{t}'", StringComparison.Ordinal))))
+            .Distinct()
+            .ToList();
+
+        console.Write(new Markup(HelpRenderer.UsageMarkup(command)));
+        console.WriteLine();
+        console.Write(Panels.Build(string.Join('\n', messages), Palette.Error, "Error", "Operation failed."));
+        return UsageErrorCode;
+    }
+
+    internal static string UnmatchedTokenMessage(Command command, string token) =>
+        token.StartsWith('-') ? $"No such option: {token}"
+        : command.Subcommands.Count > 0 ? $"No such command {token}."
+        : $"Got unexpected extra argument ({token})";
+
+    private static string ReadVersion()
+    {
+        var info = typeof(CliApp).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? "0.0.0";
+        var plus = info.IndexOf('+', StringComparison.Ordinal);
+        return plus >= 0 ? info[..plus] : info;
+    }
+
+    private sealed class PrintVersionAction : SynchronousCommandLineAction
+    {
+        public override bool Terminating => true;
+
+        public override int Invoke(ParseResult parseResult)
+        {
+            parseResult.InvocationConfiguration.Output.WriteLine($"{ProgramName} {Version}");
+            return ExitCodes.Ok;
+        }
+    }
+
+    private sealed class ThemedHelpAction : SynchronousCommandLineAction
+    {
+        public override bool Terminating => true;
+
+        public override bool ClearsParseErrors => true;
+
+        public override int Invoke(ParseResult parseResult)
+        {
+            WriteHelp(parseResult);
+            return ExitCodes.Ok;
+        }
+    }
+}

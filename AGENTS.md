@@ -59,6 +59,8 @@ Human contributor setup (install, pytest, ruff, exe build) is in [DEVELOPMENT.md
   - `report/` — report folder + PBIX (`definition.py`); join/bind rewrite; download/create/overwrite/delete (`ops.py`); compare (`compare.py`)
   - `paginated_report/` — `.rdl` helpers (`definition.py`); download/create/overwrite/delete (`ops.py`); compare (`compare.py`)
 - `tests/` — unit tests
+- `dotnet/` — **in-progress .NET 10 port** (phased; Python stays the reference until parity). `src/FabricTools.Core` mirrors `src/fabric_tools/` (`Ui/` = colours, panels, banner, spinner; `Display/`), `src/FabricTools.Cli` is the System.CommandLine surface (`CliApp`, `Help/HelpRenderer`, `Commands/`), `tests/FabricTools.Tests` is xUnit. Same rules as Python: CLI never owns business flow, colours only via `Ui.Palette`, CLI contract unchanged. When porting a module, keep behaviour identical to the Python source and port its tests.
+- `scripts/build_exe_dotnet.ps1` — .NET single-file publish → `dist/dotnet/fabric-tools.exe`
 - `packaging/nuitka_options.py` — shared Nuitka onefile flags
 - `packaging/nuitka_entry.py` — Nuitka compilation entrypoint
 - `scripts/build_exe.ps1` — Nuitka onefile build → `dist/fabric-tools.exe`
@@ -267,6 +269,12 @@ py -3 -m ruff check .
 py -3 -m ruff format --check .
 py -3 -m pytest
 powershell -ExecutionPolicy Bypass -File .\scripts\build_exe.ps1
+
+# .NET port (run from dotnet/)
+dotnet build
+dotnet test
+dotnet format --verify-no-changes
+dotnet run --project src/FabricTools.Cli -- --help
 ```
 
 Prefer `py -3` on this machine when the default `python` is not 3.11+.

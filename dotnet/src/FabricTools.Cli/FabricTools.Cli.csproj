@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>FabricTools.Cli</RootNamespace>
+    <AssemblyName>fabric-tools</AssemblyName>
+    <ApplicationIcon>..\..\..\res\app.ico</ApplicationIcon>
+    <Description>CLI for working with Microsoft Fabric artifacts.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FabricTools.Core\FabricTools.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FabricTools.Tests" />
+  </ItemGroup>
+
+</Project>
