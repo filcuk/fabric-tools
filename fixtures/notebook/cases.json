@@ -1,0 +1,155 @@
+{
+  "remote": {
+    "metadata": {
+      "dependencies": {
+        "lakehouse": {
+          "default_lakehouse": "remote-lh"
+        },
+        "environment": null
+      }
+    }
+  },
+  "cases": [
+    {
+      "input": "{\"nbformat\": 4, \"nbformat_minor\": 5, \"metadata\": {\"f\": 1.50, \"e\": 1E5, \"s\": 1e-7, \"big\": 12345678901234567890, \"neg\": -0, \"u\": \"Café ✓ 😀\", \"esc\": \"a\\\"b\\n\\u0001\"}, \"cells\": [{\"id\": \"a1\", \"cell_type\": \"code\", \"source\": [\"x = 1\\n\"], \"metadata\": {}, \"outputs\": [], \"execution_count\": null}, {\"id\": \"a1\", \"cell_type\": \"markdown\", \"source\": \"dup\", \"metadata\": {}}]}",
+      "packed": "{\"nbformat\": 4, \"nbformat_minor\": 5, \"metadata\": {\"f\": 1.5, \"e\": 100000.0, \"s\": 1e-07, \"big\": 12345678901234567890, \"neg\": 0, \"u\": \"Café ✓ 😀\", \"esc\": \"a\\\"b\\n\\u0001\"}, \"cells\": [{\"id\": \"a1\", \"cell_type\": \"code\", \"source\": [\"x = 1\\n\"], \"metadata\": {}, \"outputs\": [], \"execution_count\": null}, {\"id\": \"<generated>\", \"cell_type\": \"markdown\", \"source\": \"dup\", \"metadata\": {}}]}",
+      "generatedIds": 1,
+      "stripped": {
+        "nbformat": 4,
+        "nbformat_minor": 5,
+        "metadata": {
+          "f": 1.5,
+          "e": 100000.0,
+          "s": 1e-07,
+          "big": 12345678901234567890,
+          "neg": 0,
+          "u": "Café ✓ 😀",
+          "esc": "a\"b\n\u0001"
+        },
+        "cells": [
+          {
+            "id": "a1",
+            "cell_type": "code",
+            "source": [
+              "x = 1\n"
+            ],
+            "metadata": {},
+            "outputs": [],
+            "execution_count": null
+          },
+          {
+            "id": "a1",
+            "cell_type": "markdown",
+            "source": "dup",
+            "metadata": {}
+          }
+        ]
+      },
+      "merged": {
+        "nbformat": 4,
+        "nbformat_minor": 5,
+        "metadata": {
+          "f": 1.5,
+          "e": 100000.0,
+          "s": 1e-07,
+          "big": 12345678901234567890,
+          "neg": 0,
+          "u": "Café ✓ 😀",
+          "esc": "a\"b\n\u0001",
+          "dependencies": {
+            "lakehouse": {
+              "default_lakehouse": "remote-lh"
+            }
+          }
+        },
+        "cells": [
+          {
+            "id": "a1",
+            "cell_type": "code",
+            "source": [
+              "x = 1\n"
+            ],
+            "metadata": {},
+            "outputs": [],
+            "execution_count": null
+          },
+          {
+            "id": "a1",
+            "cell_type": "markdown",
+            "source": "dup",
+            "metadata": {}
+          }
+        ]
+      },
+      "preserved": [
+        "lakehouse"
+      ]
+    },
+    {
+      "input": "{\"nbformat\": 4, \"nbformat_minor\": 4, \"metadata\": {}, \"cells\": [{\"cell_type\": \"code\"}]}",
+      "packed": "{\"nbformat\": 4, \"nbformat_minor\": 4, \"metadata\": {}, \"cells\": [{\"cell_type\": \"code\"}]}",
+      "generatedIds": 0,
+      "stripped": {
+        "nbformat": 4,
+        "nbformat_minor": 4,
+        "metadata": {},
+        "cells": [
+          {
+            "cell_type": "code"
+          }
+        ]
+      },
+      "merged": {
+        "nbformat": 4,
+        "nbformat_minor": 4,
+        "metadata": {
+          "dependencies": {
+            "lakehouse": {
+              "default_lakehouse": "remote-lh"
+            }
+          }
+        },
+        "cells": [
+          {
+            "cell_type": "code"
+          }
+        ]
+      },
+      "preserved": [
+        "lakehouse"
+      ]
+    },
+    {
+      "input": "{\"nbformat\": 4, \"nbformat_minor\": 5, \"metadata\": {\"dependencies\": {\"lakehouse\": {\"default_lakehouse\": \"l\"}, \"environment\": {\"environmentId\": \"e\"}, \"other\": 1}}, \"cells\": []}",
+      "packed": "{\"nbformat\": 4, \"nbformat_minor\": 5, \"metadata\": {\"dependencies\": {\"lakehouse\": {\"default_lakehouse\": \"l\"}, \"environment\": {\"environmentId\": \"e\"}, \"other\": 1}}, \"cells\": []}",
+      "generatedIds": 0,
+      "stripped": {
+        "nbformat": 4,
+        "nbformat_minor": 5,
+        "metadata": {
+          "dependencies": {
+            "other": 1
+          }
+        },
+        "cells": []
+      },
+      "merged": {
+        "nbformat": 4,
+        "nbformat_minor": 5,
+        "metadata": {
+          "dependencies": {
+            "lakehouse": {
+              "default_lakehouse": "l"
+            },
+            "environment": {
+              "environmentId": "e"
+            },
+            "other": 1
+          }
+        },
+        "cells": []
+      },
+      "preserved": []
+    }
+  ]
+}

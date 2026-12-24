@@ -14,6 +14,7 @@ import base64
 import json
 import sys
 import tempfile
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,11 @@ from fabric_tools.manifest import (  # noqa: E402
     format_inspect_line,
     load_manifest,
     save_manifest,
+)
+from fabric_tools.notebook.definition import (  # noqa: E402
+    merge_remote_dependencies,
+    normalize_ipynb,
+    strip_preserved_dependencies,
 )
 from fabric_tools.parsing import (  # noqa: E402
     CommandMode,
@@ -597,6 +603,57 @@ def manifest_error_cases() -> list[dict[str, str]]:
     return out
 
 
+NOTEBOOK_INPUTS: list[str] = [
+    '{"nbformat": 4, "nbformat_minor": 5, "metadata": {"f": 1.50, "e": 1E5, "s": 1e-7,'
+    ' "big": 12345678901234567890, "neg": -0, "u": "Café ✓ 😀", "esc": "a\\"b\\n\\u0001"},'
+    ' "cells": [{"id": "a1", "cell_type": "code", "source": ["x = 1\\n"],'
+    ' "metadata": {}, "outputs": [], "execution_count": null},'
+    ' {"id": "a1", "cell_type": "markdown", "source": "dup", "metadata": {}}]}',
+    '{"nbformat": 4, "nbformat_minor": 4, "metadata": {}, "cells": [{"cell_type": "code"}]}',
+    '{"nbformat": 4, "nbformat_minor": 5, "metadata": {"dependencies": {"lakehouse":'
+    ' {"default_lakehouse": "l"}, "environment": {"environmentId": "e"}, "other": 1}},'
+    ' "cells": []}',
+]
+
+DEPENDENCY_REMOTE = {
+    "metadata": {
+        "dependencies": {
+            "lakehouse": {"default_lakehouse": "remote-lh"},
+            "environment": None,
+        }
+    }
+}
+
+
+def notebook_cases() -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for text in NOTEBOOK_INPUTS:
+        nb = json.loads(text)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # nbformat DuplicateCellId notice
+            normalized = normalize_ipynb(nb)
+        # Duplicate ids are repaired with random ids: blank them for a stable fixture.
+        ids = [c.get("id") for c in normalized["cells"]]
+        stable = json.loads(json.dumps(normalized))
+        for cell, original in zip(stable["cells"], nb["cells"], strict=True):
+            if cell.get("id") != original.get("id"):
+                cell["id"] = "<generated>"
+        merged, preserved = merge_remote_dependencies(nb, DEPENDENCY_REMOTE)
+        out.append(
+            {
+                "input": text,
+                "packed": json.dumps(stable, ensure_ascii=False),
+                "generatedIds": sum(
+                    1 for i, c in zip(ids, nb["cells"], strict=True) if i != c.get("id")
+                ),
+                "stripped": strip_preserved_dependencies(nb),
+                "merged": merged,
+                "preserved": preserved,
+            }
+        )
+    return out
+
+
 def build_all() -> dict[str, str]:
     """Return fixture file path (relative to ``fixtures/``) → text (LF newlines)."""
     pack_text, inspect_line = manifest_fixture()
@@ -606,6 +663,9 @@ def build_all() -> dict[str, str]:
         "guid_map/cases.json": _dump(guid_map_cases()),
         "manifest/packs/pack.ftdep": pack_text,
         "manifest/cases.json": _dump(manifest_meta),
+        "notebook/cases.json": _dump(
+            {"remote": DEPENDENCY_REMOTE, "cases": notebook_cases()}
+        ),
     }
 
 

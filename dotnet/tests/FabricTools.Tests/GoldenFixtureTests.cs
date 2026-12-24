@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using FabricTools.Compat;
 using FabricTools.Definitions;
+using FabricTools.Kinds.Notebook;
 using FabricTools.Manifests;
 using FabricTools.Parsing;
 using FabricTools.Sync;
@@ -236,5 +237,36 @@ public class GoldenFixtureTests
         }
 
         Assert.Empty(failures);
+    }
+
+    [Fact]
+    public void NotebookPackAndDependencies_MatchPython()
+    {
+        var data = Golden.Load("notebook/cases.json");
+        var remote = data["remote"]!.AsObject();
+        foreach (var node in data["cases"]!.AsArray())
+        {
+            var c = node!.AsObject();
+            var input = JsonNode.Parse(c["input"]!.GetValue<string>())!.AsObject();
+            var normalized = NotebookDefinition.NormalizeIpynb(input);
+            var generated = 0;
+            var cells = normalized["cells"]!.AsArray();
+            for (var i = 0; i < cells.Count; i++)
+            {
+                var before = input["cells"]![i]!["id"]?.ToJsonString();
+                if (cells[i]!["id"]?.ToJsonString() != before)
+                {
+                    generated++;
+                    cells[i]!["id"] = "<generated>";
+                }
+            }
+
+            Assert.Equal(c["packed"]!.GetValue<string>(), PyJson.DumpsCompact(normalized));
+            Assert.Equal(c["generatedIds"]!.GetValue<int>(), generated);
+            Assert.True(JsonNode.DeepEquals(c["stripped"], NotebookDefinition.StripPreservedDependencies(input)));
+            var (merged, preserved) = NotebookDefinition.MergeRemoteDependencies(input, remote);
+            Assert.True(JsonNode.DeepEquals(c["merged"], merged), merged.ToJsonString());
+            Assert.Equal(Golden.Strings(c["preserved"]), preserved);
+        }
     }
 }

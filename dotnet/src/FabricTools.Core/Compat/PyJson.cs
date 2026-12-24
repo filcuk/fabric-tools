@@ -6,11 +6,13 @@ using System.Text.Json.Nodes;
 namespace FabricTools.Compat;
 
 /// <summary>
-/// <c>json.dumps(value, indent=2, ensure_ascii=False)</c> byte-for-byte, so files written by
+/// <c>json.dumps(value, indent=…, ensure_ascii=False)</c> byte-for-byte, so files written by
 /// the Python and .NET builds compare equal (manifest "rewrite only when content changed").
+/// Numbers are re-rendered like Python (<c>int</c> canonical, <c>float</c> via <c>repr</c>).
 /// </summary>
 public static class PyJson
 {
+    /// <summary><c>json.dumps(node, indent=indent, ensure_ascii=False)</c>.</summary>
     public static string Dumps(JsonNode? node, int indent = 2)
     {
         var sb = new StringBuilder();
@@ -18,7 +20,75 @@ public static class PyJson
         return sb.ToString();
     }
 
-    private static void Write(StringBuilder sb, JsonNode? node, int indent, int level)
+    /// <summary><c>json.dumps(node, ensure_ascii=False)</c>: one line, <c>", "</c> / <c>": "</c> separators.</summary>
+    public static string DumpsCompact(JsonNode? node)
+    {
+        var sb = new StringBuilder();
+        Write(sb, node, null, 0);
+        return sb.ToString();
+    }
+
+    /// <summary>Python <c>repr(float)</c> (shortest round-trip, scientific outside 1e-4 ≤ |x| &lt; 1e16).</summary>
+    public static string FloatRepr(double value)
+    {
+        if (double.IsNaN(value))
+        {
+            return "NaN";
+        }
+
+        if (double.IsInfinity(value))
+        {
+            return value > 0 ? "Infinity" : "-Infinity";
+        }
+
+        var text = value.ToString("R", CultureInfo.InvariantCulture);
+        var negative = text.StartsWith('-');
+        if (negative)
+        {
+            text = text[1..];
+        }
+
+        string digits;
+        int point;
+        var e = text.IndexOfAny(['E', 'e']);
+        var mantissa = e >= 0 ? text[..e] : text;
+        var exponent = e >= 0 ? int.Parse(text[(e + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture) : 0;
+        var dot = mantissa.IndexOf('.', StringComparison.Ordinal);
+        digits = mantissa.Replace(".", string.Empty, StringComparison.Ordinal);
+        point = (dot >= 0 ? dot : mantissa.Length) + exponent;
+
+        var lead = digits.Length - digits.TrimStart('0').Length;
+        digits = digits[lead..];
+        point -= lead;
+        digits = digits.TrimEnd('0');
+        var sign = negative ? "-" : string.Empty;
+        if (digits.Length == 0)
+        {
+            return sign + "0.0";
+        }
+
+        var sci = point - 1;
+        if (sci is >= -4 and < 16)
+        {
+            if (point <= 0)
+            {
+                return $"{sign}0.{new string('0', -point)}{digits}";
+            }
+
+            if (point >= digits.Length)
+            {
+                return $"{sign}{digits}{new string('0', point - digits.Length)}.0";
+            }
+
+            return $"{sign}{digits[..point]}.{digits[point..]}";
+        }
+
+        var frac = digits.Length > 1 ? "." + digits[1..] : string.Empty;
+        var expSign = sci < 0 ? "-" : "+";
+        return string.Create(CultureInfo.InvariantCulture, $"{sign}{digits[0]}{frac}e{expSign}{Math.Abs(sci):00}");
+    }
+
+    private static void Write(StringBuilder sb, JsonNode? node, int? indent, int level)
     {
         switch (node)
         {
@@ -36,14 +106,15 @@ public static class PyJson
                 var firstKey = true;
                 foreach (var (key, value) in obj)
                 {
-                    sb.Append(firstKey ? "\n" : ",\n").Append(' ', indent * (level + 1));
+                    Separator(sb, firstKey, indent, level + 1);
                     firstKey = false;
                     WriteString(sb, key);
                     sb.Append(": ");
                     Write(sb, value, indent, level + 1);
                 }
 
-                sb.Append('\n').Append(' ', indent * level).Append('}');
+                Close(sb, indent, level);
+                sb.Append('}');
                 break;
             case JsonArray arr:
                 if (arr.Count == 0)
@@ -55,11 +126,12 @@ public static class PyJson
                 sb.Append('[');
                 for (var i = 0; i < arr.Count; i++)
                 {
-                    sb.Append(i == 0 ? "\n" : ",\n").Append(' ', indent * (level + 1));
+                    Separator(sb, i == 0, indent, level + 1);
                     Write(sb, arr[i], indent, level + 1);
                 }
 
-                sb.Append('\n').Append(' ', indent * level).Append(']');
+                Close(sb, indent, level);
+                sb.Append(']');
                 break;
             case JsonValue value:
                 WriteValue(sb, value);
@@ -67,6 +139,37 @@ public static class PyJson
             default:
                 throw new NotSupportedException(node.GetType().Name);
         }
+    }
+
+    private static void Separator(StringBuilder sb, bool first, int? indent, int level)
+    {
+        if (indent is { } n)
+        {
+            sb.Append(first ? "\n" : ",\n").Append(' ', n * level);
+        }
+        else if (!first)
+        {
+            sb.Append(", ");
+        }
+    }
+
+    private static void Close(StringBuilder sb, int? indent, int level)
+    {
+        if (indent is { } n)
+        {
+            sb.Append('\n').Append(' ', n * level);
+        }
+    }
+
+    private static string NumberText(JsonValue value)
+    {
+        var raw = value.ToJsonString();
+        if (raw.AsSpan().IndexOfAny(".eE") < 0)
+        {
+            return System.Numerics.BigInteger.Parse(raw, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
+        }
+
+        return FloatRepr(double.Parse(raw, CultureInfo.InvariantCulture));
     }
 
     private static void WriteValue(StringBuilder sb, JsonValue value)
@@ -84,6 +187,9 @@ public static class PyJson
                 break;
             case JsonValueKind.Null:
                 sb.Append("null");
+                break;
+            case JsonValueKind.Number:
+                sb.Append(NumberText(value));
                 break;
             default:
                 sb.Append(value.ToJsonString());
