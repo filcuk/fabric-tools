@@ -34,7 +34,7 @@ public class CliTests
     {
         var debug = CliApp.Build().Subcommands.Single(c => c.Name == "debug");
         Assert.True(debug.Hidden);
-        Assert.Equal(["color", "banner", "spinner"], debug.Subcommands.Select(c => c.Name));
+        Assert.Equal(["color", "banner", "spinner", "auth"], debug.Subcommands.Select(c => c.Name));
     }
 
     [Fact]

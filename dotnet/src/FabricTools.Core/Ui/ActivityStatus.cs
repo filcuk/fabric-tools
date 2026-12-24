@@ -231,6 +231,21 @@ public static class ActivityStatus
 
     public static void ClearAside() => Active.Value?.SetAside(null);
 
+    /// <summary>
+    /// Print a plain stderr line that must stay visible (e.g. a device-code sign-in hint). Drawn above a
+    /// live spinner without stopping it; printed normally otherwise.
+    /// </summary>
+    public static void WriteLine(string line)
+    {
+        if (Active.Value is { Spinner.Stopped: false } handle)
+        {
+            handle.Spinner.WriteAbove(line);
+            return;
+        }
+
+        Consoles.Err.WriteLine(line);
+    }
+
     /// <summary>Stop the active spinner so following output is not drawn mid-block. Safe without one.</summary>
     public static void Clear() => Active.Value?.Spinner.Stop();
 

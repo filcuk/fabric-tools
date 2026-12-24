@@ -77,6 +77,24 @@ internal sealed class LiveSpinner : IDisposable
         }
     }
 
+    /// <summary>Print a stable line above the spinner block (it survives later redraws).</summary>
+    public void WriteAbove(string line)
+    {
+        lock (_gate)
+        {
+            if (Stopped)
+            {
+                _writer.WriteLine(line);
+                _writer.Flush();
+                return;
+            }
+
+            _writer.Write(EraseBlock() + line + "\n");
+            _linesDrawn = 0;
+            Draw();
+        }
+    }
+
     /// <summary>Erase the block and restore the cursor. Safe to call twice.</summary>
     public void Stop()
     {

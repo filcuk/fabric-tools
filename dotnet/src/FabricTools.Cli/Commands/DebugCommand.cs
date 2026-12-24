@@ -1,5 +1,9 @@
 using System.CommandLine;
+using System.Globalization;
+using FabricTools.Auth;
+using FabricTools.Clients;
 using FabricTools.Ui;
+using Spectre.Console;
 
 namespace FabricTools.Cli.Commands;
 
@@ -31,10 +35,47 @@ internal static class DebugCommand
             return ExitCodes.Ok;
         });
 
+        // .NET-port helper: exercise the real sign-in chain and token cache end to end.
+        var auth = new Command("auth", "Sign in and list accessible workspaces (auth smoke test).");
+        auth.SetAction(_ => RunAuthSmoke());
+
         debug.Subcommands.Add(color);
         debug.Subcommands.Add(banner);
         debug.Subcommands.Add(spinner);
+        debug.Subcommands.Add(auth);
         CliApp.ShowHelpWhenBare(debug);
         return debug;
+    }
+
+    private static int RunAuthSmoke()
+    {
+        try
+        {
+            using var client = new FabricClient();
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            ActivityStatus.Busy(ActivityStatus.StatusDetail("auth", "authenticating"), client.EnsureAuthenticated);
+            var authSeconds = started.Elapsed.TotalSeconds;
+            var workspaces = ActivityStatus.Busy(ActivityStatus.StatusDetail("inspect", "listing workspaces"), client.ListWorkspaces);
+            Consoles.Out.WriteLine(string.Create(
+                CultureInfo.InvariantCulture,
+                $"auth ok in {authSeconds:0.0}s; {workspaces.Count} workspace(s) accessible"));
+            return ExitCodes.Ok;
+        }
+        catch (AuthException exc)
+        {
+            if (exc.Canceled)
+            {
+                Panels.Warn(exc.Message);
+                return ExitCodes.User;
+            }
+
+            Panels.Error(exc.Message);
+            return ExitCodes.User;
+        }
+        catch (FabricApiException exc)
+        {
+            Panels.Error(exc.Message);
+            return ExitCodes.Api;
+        }
     }
 }
