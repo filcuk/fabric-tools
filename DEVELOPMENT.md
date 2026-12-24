@@ -115,6 +115,7 @@ Notes:
 - Package versions are central in `dotnet/Directory.Packages.props`; the product version in `dotnet/Directory.Build.props` must match `src/fabric_tools/__init__.py`
 - Warnings are errors; `dotnet format` enforces `dotnet/.editorconfig`
 - Help output is rendered by `FabricTools.Cli.Help.HelpRenderer` (System.CommandLine's help builder cannot be themed)
+- Golden fixtures: `fixtures/` holds Python-generated cases (parsing, GUID remap, definition parts, `.ftdep`) that both test suites assert. After an intended Python behaviour change run `py -3 scripts/gen_fixtures.py` and commit the updated files
 - CI: [`.github/workflows/dotnet.yml`](.github/workflows/dotnet.yml) runs format, build, test and publish on changes under `dotnet/`
 
 ## Point the `latest` tag

@@ -1,0 +1,236 @@
+using System.Text.Json.Nodes;
+using FabricTools.Parsing;
+using FabricTools.Sync;
+
+namespace FabricTools.Tests;
+
+/// <summary>Ports of <c>tests/test_parsing.py</c> and <c>tests/test_remote_expand.py</c>.</summary>
+public class ParsingTests
+{
+    private const string WS = "11111111-1111-1111-1111-111111111111";
+    private const string A = "22222222-2222-2222-2222-222222222222";
+    private const string B = "33333333-3333-3333-3333-333333333333";
+    private const string WS2 = "44444444-4444-4444-4444-444444444444";
+
+    [Fact]
+    public void ParseTargets_CommaAndCreate()
+    {
+        var targets = EndpointParser.ParseTargetValues([$"{WS}:{A},{WS}:{B}", WS2]);
+        Assert.Equal(3, targets.Count);
+        Assert.Equal(A, targets[0].ItemId);
+        Assert.True(targets[2].IsCreate);
+    }
+
+    [Fact]
+    public void ParseTargets_ShorthandInheritsWorkspace()
+    {
+        var targets = EndpointParser.ParseTargetValues([$"{WS}:{A},{B}"]);
+        Assert.Equal([new Target(WS, A), new Target(WS, B)], targets);
+    }
+
+    [Fact]
+    public void ParseTargets_SeparateFlagsPerWorkspace()
+    {
+        var targets = EndpointParser.ParseTargetValues([$"{WS}:{A},{B}", $"{WS2}:{A},{B}"]);
+        Assert.Equal([WS, WS, WS2, WS2], targets.Select(t => t.WorkspaceId));
+        Assert.Equal([A, B, A, B], targets.Select(t => t.ItemId));
+    }
+
+    [Theory]
+    [InlineData($"{WS}:{A},{WS2}:{B}")]
+    [InlineData($"{WS}:{A},{B},{WS2}:{A}")]
+    public void ParseTargets_RejectsMultiWorkspaceOverwriteInOneFlag(string value)
+    {
+        var exc = Assert.Throws<ParseException>(() => EndpointParser.ParseTargetValues([value]));
+        Assert.Contains("one workspace", exc.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ParseTargets_AllowsMultiWorkspaceCreateCsv()
+    {
+        Assert.Equal([new Target(WS), new Target(WS2)], EndpointParser.ParseTargetValues([$"{WS},{WS2}"]));
+    }
+
+    [Fact]
+    public void ParseTargets_AllowsSpacesAfterCommas()
+    {
+        Assert.Equal([A, B], EndpointParser.ParseTargetValues([$"{WS}:{A}, {WS}:{B}"]).Select(t => t.ItemId));
+    }
+
+    [Fact]
+    public void ParseTargets_NormalizesPythonUuidForms()
+    {
+        var targets = EndpointParser.ParseTargetValues(["{" + WS.ToUpperInvariant() + "}:" + A.Replace("-", "", StringComparison.Ordinal)]);
+        Assert.Equal(new Target(WS, A), targets[0]);
+    }
+
+    [Fact]
+    public void ParseOrigin_ShorthandAndErrors()
+    {
+        Assert.Equal([new Target(WS, A), new Target(WS, B)], EndpointParser.ParseOriginValues([$"{WS}:{A},{B}"]));
+        Assert.Contains("one workspace", Assert.Throws<ParseException>(() => EndpointParser.ParseOriginValues([$"{WS}:{A},{WS2}:{B}"])).Message, StringComparison.Ordinal);
+        Assert.Contains("workspace:artifact", Assert.Throws<ParseException>(() => EndpointParser.ParseOriginValues([WS])).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("not-a-guid")]
+    [InlineData("11111111-1111-1111-1111-11111111111g")]
+    public void ParseTargets_NonGuidIsLocalPath(string value)
+    {
+        var exc = Assert.Throws<ParseException>(() => EndpointParser.ParseTargetValues([value]));
+        Assert.Contains("local path", exc.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Rejoin_SpacedCsvTargets()
+    {
+        string[] argv = ["notebook", "compare", "-t", $"{WS}:{A},", $"{WS}:{B},", $"{WS}:{A}", "-o", "notebook.ipynb", "-m", "power2-dlm"];
+        var joined = EndpointParser.RejoinSpacedCsvArgv(argv);
+        Assert.Equal(["notebook", "compare", "-t", $"{WS}:{A}, {WS}:{B}, {WS}:{A}", "-o", "notebook.ipynb", "-m", "power2-dlm"], joined);
+        Assert.Equal(3, EndpointParser.ParseTargetValues([joined[3]]).Count);
+    }
+
+    [Fact]
+    public void Rejoin_LeavesNonCsvAlone()
+    {
+        string[] argv = ["notebook", "download", "-o", $"{WS}:{A}", "-t", "a.ipynb"];
+        Assert.Equal(argv, EndpointParser.RejoinSpacedCsvArgv(argv));
+    }
+
+    [Fact]
+    public void Rejoin_Cells()
+    {
+        Assert.Equal(
+            ["notebook", "deploy", "-c", "1, 3, 5", "-t", WS],
+            EndpointParser.RejoinSpacedCsvArgv(["notebook", "deploy", "-c", "1,", "3,", "5", "-t", WS]));
+    }
+
+    [Fact]
+    public void Download_OriginRemoteOptionalTargetPath()
+    {
+        var items = EndpointParser.BuildWorkItemsFromCli(CommandMode.Download, [$"{WS}:{A},{WS}:{B}"], ["one.ipynb"], dryRun: false);
+        Assert.Equal(2, items.Count);
+        Assert.All(items, i => Assert.Equal("one.ipynb", i.File));
+        Assert.Equal(A, items[0].Target!.ItemId);
+    }
+
+    [Fact]
+    public void CompareAndDeploy_AcceptDownloadShapedFlags()
+    {
+        foreach (var mode in new[] { CommandMode.Compare, CommandMode.Deploy })
+        {
+            var items = EndpointParser.BuildWorkItemsFromCli(mode, [$"{WS}:{A}"], ["one.ipynb"], dryRun: false);
+            Assert.Equal([new WorkItem(new Target(WS, A), "one.ipynb")], items);
+        }
+    }
+
+    [Fact]
+    public void DeployCreate_RemoteOnOriginLocalOnTarget()
+    {
+        var items = EndpointParser.BuildWorkItemsFromCli(CommandMode.Deploy, [WS], ["one.ipynb"], dryRun: false);
+        Assert.Equal([new WorkItem(new Target(WS), "one.ipynb")], items);
+    }
+
+    [Fact]
+    public void Path_NotTreatedAsGuid_AndNormalizedLikePathlib()
+    {
+        var items = EndpointParser.BuildWorkItemsFromCli(CommandMode.Deploy, ["./my-notebook.ipynb"], [WS], dryRun: false);
+        Assert.Equal("my-notebook.ipynb", items[0].File);
+        Assert.True(items[0].Target!.IsCreate);
+    }
+
+    [Fact]
+    public void DeployOrigin_Broadcast()
+    {
+        var items = EndpointParser.BuildWorkItemsFromCli(CommandMode.Deploy, [$"{WS}:{A}"], [$"{WS}:{A}", $"{WS2}:{B}"], dryRun: false);
+        Assert.Equal(items[0].Origin, items[1].Origin);
+        Assert.Null(items[0].File);
+        Assert.Equal([WS, WS2], items.Select(i => i.Target!.WorkspaceId));
+    }
+
+    [Fact]
+    public void Delete_TargetsOnly_AndDryRun()
+    {
+        var items = EndpointParser.BuildWorkItemsFromCli(CommandMode.Delete, null, [$"{WS}:{A}", $"{WS2}:{B}"], dryRun: false);
+        Assert.Equal(2, items.Count);
+        Assert.Null(items[0].File);
+        Assert.Single(EndpointParser.BuildWorkItemsFromCli(CommandMode.Delete, null, [$"{WS}:{A}"], dryRun: true));
+    }
+
+    [Fact]
+    public void InternalBuildWorkItems_StillPairs()
+    {
+        var targets = EndpointParser.ParseTargetValues([$"{WS}:{A},{WS}:{B}"]);
+        var files = EndpointParser.ParseFileValues(["one.ipynb"]);
+        var items = EndpointParser.BuildWorkItems(CommandMode.Download, targets, files);
+        Assert.Equal(2, items.Count);
+        Assert.Equal("one.ipynb", items[0].File);
+    }
+
+    [Fact]
+    public void Wildcard_ParsesOnTargetAndOrigin()
+    {
+        var target = Assert.Single(EndpointParser.ParseTargetValues([$"{WS}:*"]));
+        Assert.True(target.Wildcard);
+        Assert.Null(target.ItemId);
+        Assert.False(target.IsCreate);
+        Assert.Equal($"{WS}:*", target.Label());
+        Assert.True(EndpointParser.ParseOriginValues([$"{WS}:*"])[0].Wildcard);
+
+        var mixed = EndpointParser.ParseTargetValues([$"{WS}:*,{WS}:{A}"]);
+        Assert.True(mixed[0].Wildcard);
+        Assert.Equal(A, mixed[1].ItemId);
+    }
+
+    [Fact]
+    public void Filter_RequiresWildcard()
+    {
+        var exc = Assert.Throws<ParseException>(() => RemoteExpand.ValidateFilterUsage("etl", hasWildcard: false));
+        Assert.Contains("only valid with workspaceId:*", exc.Message, StringComparison.Ordinal);
+        RemoteExpand.ValidateFilterUsage("etl", hasWildcard: true);
+        RemoteExpand.ValidateFilterUsage("", hasWildcard: false);
+    }
+
+    [Fact]
+    public void Expand_ClassifiedThenBuild()
+    {
+        var classified = EndpointParser.ClassifyCliEndpoints([$"{WS}:*"], null, CommandMode.Download);
+        Assert.True(RemoteExpand.ClassifiedHasWildcard(classified));
+        var expanded = RemoteExpand.ExpandClassified(
+            classified, _ => [new JsonObject { ["id"] = A, ["displayName"] = "N" }], null, "Notebook");
+        var item = Assert.Single(EndpointParser.BuildWorkItemsFromClassified(CommandMode.Download, expanded, dryRun: false));
+        Assert.Equal(A, item.Target!.ItemId);
+    }
+
+    [Fact]
+    public void Expand_ListFailureBecomesExpandError()
+    {
+        var exc = Assert.Throws<ExpandException>(() => RemoteExpand.ExpandTargets(
+            [new Target(WS, Wildcard: true)], _ => throw new InvalidOperationException("boom"), null, "Notebook"));
+        Assert.StartsWith("failed to list Notebook items in workspace ", exc.Message, StringComparison.Ordinal);
+        Assert.EndsWith(": boom", exc.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Expand_RowWithoutId()
+    {
+        var exc = Assert.Throws<ExpandException>(() => RemoteExpand.ExpandTargets(
+            [new Target(WS, Wildcard: true)], _ => [new JsonObject { ["displayName"] = "x" }], null, "Notebook"));
+        Assert.Contains("returned an item without id", exc.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Sales ETL", ".ipynb", "Sales ETL.ipynb")]
+    [InlineData("a/b", "json", "a_b.json")]
+    public void DefaultDownloadPaths_SanitizeAndExtension(string name, string ext, string expected)
+    {
+        Assert.Equal([expected], LocalPaths.DefaultDownloadPaths([name], ext));
+    }
+
+    [Fact]
+    public void EnsureKindPathSuffix_KeepsContentfulBareFolder()
+    {
+        Assert.Equal("ETL", LocalPaths.EnsureKindPathSuffix("ETL", ".Notebook", bareContentOk: _ => true));
+        Assert.Equal("ETL.Notebook", LocalPaths.EnsureKindPathSuffix("ETL", ".Notebook", bareContentOk: _ => false));
+    }
+}

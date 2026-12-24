@@ -6,11 +6,13 @@ on:
     paths:
       - "dotnet/**"
       - "scripts/build_exe_dotnet.ps1"
+      - "fixtures/**"
       - ".github/workflows/dotnet.yml"
   pull_request:
     paths:
       - "dotnet/**"
       - "scripts/build_exe_dotnet.ps1"
+      - "fixtures/**"
       - ".github/workflows/dotnet.yml"
 
 permissions:

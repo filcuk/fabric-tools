@@ -1,0 +1,189 @@
+{
+  "mapping": {
+    "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+  },
+  "definition": {
+    "format": "ipynb",
+    "parts": [
+      {
+        "path": "pipeline-content.json",
+        "payload": "eyJub3RlYm9va0lkIjogIkFBQUFBQUFBLUFBQUEtQUFBQS1BQUFBLUFBQUFBQUFBQUFBQSIsICJ3b3Jrc3BhY2VJZCI6ICJjY2NjY2NjYy1jY2NjLWNjY2MtY2NjYy1jY2NjY2NjY2NjY2MiLCAibGlzdCI6IFsiYWFhYWFhYWEtYWFhYS1hYWFhLWFhYWEtYWFhYWFhYWFhYWFhIiwgImFhYWFhYWFhLWFhYWEtYWFhYS1hYWFhLWFhYWFhYWFhYWFhYSJdfQ==",
+        "payloadType": "InlineBase64"
+      },
+      {
+        "path": ".platform",
+        "payload": "eyJsb2dpY2FsSWQiOiAiYWFhYWFhYWEtYWFhYS1hYWFhLWFhYWEtYWFhYWFhYWFhYWFhIn0=",
+        "payloadType": "InlineBase64"
+      },
+      {
+        "path": "lib/x.whl",
+        "payload": "YWFhYWFhYWEtYWFhYS1hYWFhLWFhYWEtYWFhYWFhYWFhYWFh",
+        "payloadType": "InlineBase64"
+      },
+      {
+        "path": "bin.dat",
+        "payload": "//5hYWFhYWFhYS1hYWFhLWFhYWEtYWFhYS1hYWFhYWFhYWFhYWE=",
+        "payloadType": "InlineBase64"
+      },
+      {
+        "path": "bom.txt",
+        "payload": "77u/aWQ9YWFhYWFhYWEtYWFhYS1hYWFhLWFhYWEtYWFhYWFhYWFhYWFh",
+        "payloadType": "InlineBase64"
+      },
+      {
+        "path": "bad",
+        "payload": 5
+      },
+      "not-a-part"
+    ]
+  },
+  "remapped": {
+    "format": "ipynb",
+    "parts": [
+      {
+        "path": "pipeline-content.json",
+        "payload": "eyJub3RlYm9va0lkIjogImJiYmJiYmJiLWJiYmItYmJiYi1iYmJiLWJiYmJiYmJiYmJiYiIsICJ3b3Jrc3BhY2VJZCI6ICJjY2NjY2NjYy1jY2NjLWNjY2MtY2NjYy1jY2NjY2NjY2NjY2MiLCAibGlzdCI6IFsiYmJiYmJiYmItYmJiYi1iYmJiLWJiYmItYmJiYmJiYmJiYmJiIiwgImJiYmJiYmJiLWJiYmItYmJiYi1iYmJiLWJiYmJiYmJiYmJiYiJdfQ==",
+        "payloadType": "InlineBase64"
+      },
+      {
+        "path": ".platform",
+        "payload": "eyJsb2dpY2FsSWQiOiAiYWFhYWFhYWEtYWFhYS1hYWFhLWFhYWEtYWFhYWFhYWFhYWFhIn0=",
+        "payloadType": "InlineBase64"
+      },
+      {
+        "path": "lib/x.whl",
+        "payload": "YWFhYWFhYWEtYWFhYS1hYWFhLWFhYWEtYWFhYWFhYWFhYWFh",
+        "payloadType": "InlineBase64"
+      },
+      {
+        "path": "bin.dat",
+        "payload": "//5hYWFhYWFhYS1hYWFhLWFhYWEtYWFhYS1hYWFhYWFhYWFhYWE=",
+        "payloadType": "InlineBase64"
+      },
+      {
+        "path": "bom.txt",
+        "payload": "77u/aWQ9YmJiYmJiYmItYmJiYi1iYmJiLWJiYmItYmJiYmJiYmJiYmJi",
+        "payloadType": "InlineBase64"
+      },
+      {
+        "path": "bad",
+        "payload": 5
+      },
+      "not-a-part"
+    ]
+  },
+  "count": 4,
+  "texts": [
+    {
+      "text": "a=\"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\" b=\"AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA\" c=\"cccccccc-cccc-cccc-cccc-cccccccccccc\"",
+      "expected": "a=\"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb\" b=\"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb\" c=\"cccccccc-cccc-cccc-cccc-cccccccccccc\"",
+      "count": 2
+    },
+    {
+      "text": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaaaaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "expected": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbbbbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+      "count": 2
+    },
+    {
+      "text": "no guids here",
+      "expected": "no guids here",
+      "count": 0
+    },
+    {
+      "text": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa",
+      "expected": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa",
+      "count": 0
+    }
+  ],
+  "partErrors": [
+    {
+      "encode": "",
+      "error": "invalid definition part path '': use relative forward-slash paths"
+    },
+    {
+      "encode": "/abs",
+      "error": "invalid definition part path '/abs': use relative forward-slash paths"
+    },
+    {
+      "encode": "a\\b",
+      "error": "invalid definition part path 'a\\\\b': use relative forward-slash paths"
+    },
+    {
+      "encode": "C:/x",
+      "error": "unsafe definition part path: C:/x"
+    },
+    {
+      "encode": "a/../b",
+      "error": "unsafe definition part path: a/../b"
+    },
+    {
+      "encode": "ok/path.txt",
+      "error": null
+    },
+    {
+      "encode": "it's/..",
+      "error": "unsafe definition part path: it's/.."
+    },
+    {
+      "encode": "x\ty",
+      "error": null
+    },
+    {
+      "decode": [
+        1
+      ],
+      "error": "Definition part must be an object"
+    },
+    {
+      "decode": {
+        "payload": "eA=="
+      },
+      "error": "Definition part is missing path"
+    },
+    {
+      "decode": {
+        "path": "a",
+        "payload": 1
+      },
+      "error": "Definition part 'a' is missing payload"
+    },
+    {
+      "decode": {
+        "path": "a",
+        "payload": "eA==",
+        "payloadType": "Other"
+      },
+      "error": "Unsupported payloadType 'Other' for part 'a' (expected InlineBase64)"
+    },
+    {
+      "decode": {
+        "path": "a",
+        "payload": "eA==",
+        "payloadType": null
+      },
+      "error": "Unsupported payloadType 'None' for part 'a' (expected InlineBase64)"
+    },
+    {
+      "decode": {
+        "path": "..\\x",
+        "payload": "eA=="
+      },
+      "error": "unsafe definition part path: ..\\x"
+    },
+    {
+      "decode": {
+        "path": "a",
+        "payload": "e"
+      },
+      "error": "Invalid base64 payload for part 'a'"
+    },
+    {
+      "decode": {
+        "path": "a\\b.txt",
+        "payload": "e A=="
+      },
+      "path": "a/b.txt",
+      "payload": "x"
+    }
+  ]
+}

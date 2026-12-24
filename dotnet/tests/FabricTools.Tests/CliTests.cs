@@ -9,7 +9,8 @@ public class CliTests
     {
         var output = new StringWriter();
         var code = CliApp.Invoke(args, output, output);
-        return (code, output.ToString());
+        // Spectre colours a StringWriter when TERM advertises colour; assert on plain text.
+        return (code, System.Text.RegularExpressions.Regex.Replace(output.ToString(), "\u001b\\[[0-9;?]*[A-Za-z]", string.Empty));
     }
 
     [Theory]
