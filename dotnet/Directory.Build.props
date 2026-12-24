@@ -16,7 +16,7 @@
 
     <!-- Keep in step with src/fabric_tools/__init__.py until the Python cutover. -->
     <Version>0.7.0</Version>
-    <!-- Plain `0.7.0` in ProductVersion / --version (setup status and update checks compare it). -->
+    <!-- Plain `0.7.0` in ProductVersion and the version flag (setup status and update checks compare it). -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>fabric-tools</Product>
     <Company>fabric-tools</Company>

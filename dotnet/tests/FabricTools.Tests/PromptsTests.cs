@@ -1,0 +1,71 @@
+using FabricTools.Ui;
+
+namespace FabricTools.Tests;
+
+[Collection(SerialConsoleTests.Name)]
+public class PromptsTests
+{
+    [Theory]
+    [InlineData("y\n", true)]
+    [InlineData("YES\n", true)]
+    [InlineData(" n \n", false)]
+    [InlineData("no\n", false)]
+    [InlineData("\n", false)]
+    public void Confirm_ParsesAnswers(string input, bool expected)
+    {
+        using var scope = new ConsoleScope(input);
+        Assert.Equal(expected, Prompts.Confirm("Overwrite?"));
+        Assert.StartsWith("Overwrite? [y/N]: ", scope.Out.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Confirm_EmptyUsesDefaultTrue()
+    {
+        using var scope = new ConsoleScope("\n");
+        Assert.True(Prompts.Confirm("Go?", defaultValue: true));
+        Assert.StartsWith("Go? [Y/n]: ", scope.Out.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Confirm_InvalidInputAsksAgain()
+    {
+        using var scope = new ConsoleScope("maybe\ny\n");
+        Assert.True(Prompts.Confirm("Go?"));
+        Assert.Contains("Error: invalid input", scope.Out.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Confirm_EofReturnsFalseAndFinishesLine()
+    {
+        using var scope = new ConsoleScope(string.Empty);
+        Assert.False(Prompts.Confirm("Go?"));
+        Assert.EndsWith("Go? [y/N]: \n", scope.Out.Output.Replace("\r", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Confirm_ErrWritesPromptToStderr()
+    {
+        using var scope = new ConsoleScope("y\n");
+        Assert.True(Prompts.Confirm("Go?", err: true));
+        Assert.Contains("Go? [y/N]: ", scope.Err.Output, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, scope.Out.Output);
+    }
+
+    [Fact]
+    public void ConfirmOrAbort_SilentSkipsPrompt()
+    {
+        using var scope = new ConsoleScope(string.Empty);
+        Prompts.ConfirmOrAbort("Go?", silent: true);
+        Assert.Equal(string.Empty, scope.Out.Output);
+    }
+
+    [Theory]
+    [InlineData("n\n")]
+    [InlineData("")]
+    public void ConfirmOrAbort_DeclineOrInterruptThrows(string input)
+    {
+        using var scope = new ConsoleScope(input);
+        var exc = Assert.Throws<ConfirmationAbortedException>(() => Prompts.ConfirmOrAbort("Go?", silent: false));
+        Assert.Equal(Panels.AbortMessage, exc.Message);
+    }
+}

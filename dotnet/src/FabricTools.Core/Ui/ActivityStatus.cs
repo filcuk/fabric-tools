@@ -1,23 +1,66 @@
 using Spectre.Console;
+using Spectre.Console.Rendering;
 
 namespace FabricTools.Ui;
 
 /// <summary>
-/// Transient activity spinner on stderr for long-running work (mirrors <c>fabric_tools.status</c>).
-/// Green dots, primary text. Non-interactive stderr runs the work with no output.
+/// Transient activity status on stderr for long-running work (mirrors <c>fabric_tools.status</c>).
 /// </summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item>Terminal: green dots spinner with primary text, redrawn in place (<see cref="LiveSpinner"/>).</item>
+/// <item>Not a terminal: each distinct message is printed once, as plain text.</item>
+/// <item>Nested <see cref="Busy(string)"/> rewrites the active spinner and restores the parent message on dispose.</item>
+/// <item><see cref="Clear"/> stops the spinner (before prompts / panels); later updates are no-ops
+/// until the outer scope ends.</item>
+/// </list>
+/// </remarks>
 public static class ActivityStatus
 {
+    /// <summary>Prefix used while Azure auth is in progress.</summary>
+    public const string AuthStatusPrefix = "auth: authenticating";
+
     private static readonly AsyncLocal<Handle?> Active = new();
+    private static readonly AsyncLocal<string?> Message = new();
 
-    private sealed class Handle(StatusContext context, string message)
+    /// <summary>Test hook: force live rendering to this writer (otherwise real stderr when it is a terminal).</summary>
+    internal static TextWriter? LiveWriterOverride { get; set; }
+
+    /// <summary>Test hook: disable the frame timer so output is deterministic.</summary>
+    internal static bool Animate { get; set; } = true;
+
+    private sealed class Handle(LiveSpinner spinner)
     {
-        public string Message { get; set; } = message;
+        public LiveSpinner Spinner { get; } = spinner;
 
-        public void Show(string text)
+        public IRenderable? Aside { get; private set; }
+
+        public void Update(string text)
         {
-            context.Status(Markup.Escape(text));
-            context.Refresh();
+            if (!Spinner.Stopped)
+            {
+                Spinner.Update(text);
+            }
+        }
+
+        public void SetAside(IRenderable? renderable)
+        {
+            Aside = renderable;
+            if (!Spinner.Stopped)
+            {
+                Spinner.SetAside(renderable is null ? null : AnsiText.Render(renderable, Consoles.Err));
+            }
+        }
+    }
+
+    private sealed class Scope(Action onDispose) : IDisposable
+    {
+        private Action? _onDispose = onDispose;
+
+        public void Dispose()
+        {
+            _onDispose?.Invoke();
+            _onDispose = null;
         }
     }
 
@@ -47,82 +90,149 @@ public static class ActivityStatus
     internal static string FormatLabel(string label, int maxLength = 48)
     {
         var text = label.Trim();
-        if (Display.Guids.IsGuid(text))
+        if (Display.DisplayFormat.IsGuid(text))
         {
-            return Display.Guids.FormatGuid(text);
+            return Display.DisplayFormat.FormatGuid(text);
         }
 
         return text.Length <= maxLength ? text : text[..(maxLength - 1)] + "…";
     }
 
-    /// <summary>Run <paramref name="work"/> under a spinner. Nested calls reuse the active spinner.</summary>
-    public static T Busy<T>(string message, Func<T> work)
+    /// <summary>The active status message, if any.</summary>
+    public static string? CurrentMessage => Message.Value;
+
+    /// <summary>The aside under the active spinner, if any (tests / introspection).</summary>
+    public static IRenderable? CurrentAside => Active.Value?.Aside;
+
+    /// <summary>Show a spinner (or one plain line off-terminal) until the scope is disposed.</summary>
+    public static IDisposable Busy(string message)
     {
-        if (Active.Value is { } existing)
+        if (Active.Value is { } parent)
         {
-            Update(message);
-            return work();
+            var previous = Message.Value;
+            parent.Update(message);
+            Message.Value = message;
+            return new Scope(() =>
+            {
+                Message.Value = previous;
+                if (previous is not null)
+                {
+                    parent.Update(previous);
+                }
+            });
+        }
+
+        var writer = LiveWriter();
+        if (writer is null)
+        {
+            Consoles.Err.WriteLine(message);
+            var outer = Message.Value;
+            Message.Value = message;
+            return new Scope(() => Message.Value = outer);
         }
 
         var console = Consoles.Err;
-        if (!console.Profile.Capabilities.Interactive)
+        var on = AnsiText.Render(new Text("x", Palette.Spinner), console);
+        var split = on.IndexOf('x', StringComparison.Ordinal);
+        var spinner = new LiveSpinner(
+            writer,
+            () => console.Profile.Width,
+            message,
+            split >= 0 ? on[..split] : string.Empty,
+            split >= 0 ? on[(split + 1)..] : string.Empty,
+            Animate);
+        var previousActive = Active.Value;
+        var previousMessage = Message.Value;
+        Active.Value = new Handle(spinner);
+        Message.Value = message;
+        return new Scope(() =>
+        {
+            Message.Value = previousMessage;
+            Active.Value = previousActive;
+            spinner.Stop();
+        });
+    }
+
+    /// <summary>Run <paramref name="work"/> under <see cref="Busy(string)"/>.</summary>
+    public static T Busy<T>(string message, Func<T> work)
+    {
+        using (Busy(message))
         {
             return work();
         }
-
-        return console.Status()
-            .Spinner(Spinner.Known.Dots)
-            .SpinnerStyle(Palette.Spinner)
-            .Start(Markup.Escape(message), ctx =>
-            {
-                Active.Value = new Handle(ctx, message);
-                try
-                {
-                    return work();
-                }
-                finally
-                {
-                    Active.Value = null;
-                }
-            });
     }
 
-    public static void Busy(string message, Action work) => Busy(message, () =>
+    public static void Busy(string message, Action work)
     {
-        work();
-        return 0;
-    });
-
-    /// <summary>Replace the active spinner message (no-op without a spinner).</summary>
-    public static void Update(string message)
-    {
-        if (Active.Value is not { } handle)
+        using (Busy(message))
         {
-            return;
+            work();
         }
-
-        handle.Message = message;
-        handle.Show(message);
-    }
-
-    /// <summary>Show <c>N%</c> after the active message; <c>null</c> removes it. Display-only.</summary>
-    public static void SetPercent(int? percent)
-    {
-        if (Active.Value is not { } handle)
-        {
-            return;
-        }
-
-        handle.Show(percent is null ? handle.Message : $"{handle.Message} {percent}%");
     }
 
     /// <summary>
-    /// Called before printing a panel. Spectre draws writes to the same console above the live
-    /// spinner, so nothing needs stopping yet; kept as the single hook for later stop/resume needs.
+    /// Replace the active message. Off-terminal, prints only when the message changes inside a
+    /// <see cref="Busy(string)"/> scope. No-op outside any scope.
     /// </summary>
-    public static void Clear()
+    public static void Update(string message)
     {
+        var current = Message.Value;
+        if (current == message)
+        {
+            return;
+        }
+
+        if (Active.Value is { } handle)
+        {
+            handle.Update(message);
+            Message.Value = message;
+            return;
+        }
+
+        if (current is not null)
+        {
+            Consoles.Err.WriteLine(message);
+            Message.Value = message;
+        }
     }
+
+    /// <summary>Show <c>N%</c> after the active message; <c>null</c> removes it. Display-only; no-op off-terminal.</summary>
+    public static void SetPercent(int? percent)
+    {
+        if (Active.Value is not { } handle || Message.Value is not { } message)
+        {
+            return;
+        }
+
+        handle.Update(percent is null ? message : $"{message} {percent}%");
+    }
+
+    /// <summary>
+    /// Keep <paramref name="renderable"/> under the active spinner without stopping it (replaces any
+    /// previous aside; <c>null</c> clears). Without a live spinner, prints it once.
+    /// </summary>
+    public static void SetAside(IRenderable? renderable)
+    {
+        if (Active.Value is { } handle)
+        {
+            handle.SetAside(renderable);
+            return;
+        }
+
+        if (renderable is not null)
+        {
+            Consoles.Err.Write(renderable);
+        }
+    }
+
+    /// <summary>Warning panel under the active spinner (prose-highlighted); printed once outside a spinner.</summary>
+    public static void WarnAside(string? message) =>
+        SetAside(Panels.Build(message, Palette.Warn, "Warning", "Warning."));
+
+    public static void ClearAside() => Active.Value?.SetAside(null);
+
+    /// <summary>Stop the active spinner so following output is not drawn mid-block. Safe without one.</summary>
+    public static void Clear() => Active.Value?.Spinner.Stop();
 
     /// <summary>Three-step spinner demo (<c>debug spinner</c>).</summary>
     public static void RunSwatch(double[]? stepSeconds = null, double percentInterval = 0.05)
@@ -131,7 +241,7 @@ public static class ActivityStatus
         string[] actions = ["connecting", "loading", "deploying"];
         var total = actions.Length;
         const string name = "Example";
-        Busy(ProgressMessage(1, total, StatusDetail("debug", actions[0], name)), () =>
+        using (Busy(ProgressMessage(1, total, StatusDetail("debug", actions[0], name))))
         {
             Sleep(stepSeconds[0]);
             Update(ProgressMessage(2, total, StatusDetail("debug", actions[1], name)));
@@ -150,7 +260,21 @@ public static class ActivityStatus
                 Sleep(percentInterval);
                 SetPercent(percent);
             }
-        });
+        }
+    }
+
+    private static TextWriter? LiveWriter()
+    {
+        if (LiveWriterOverride is { } forced)
+        {
+            return forced;
+        }
+
+        // Only the real process stderr can be a live terminal; swapped consoles (tests) print lines.
+        var isProcessStderr = ReferenceEquals(Consoles.Err, Consoles.ProcessErr);
+        return isProcessStderr && !Console.IsErrorRedirected && Consoles.Err.Profile.Capabilities.Ansi
+            ? Console.Error
+            : null;
     }
 
     private static void Sleep(double seconds)
@@ -158,6 +282,37 @@ public static class ActivityStatus
         if (seconds > 0)
         {
             Thread.Sleep(TimeSpan.FromSeconds(seconds));
+        }
+    }
+}
+
+/// <summary>Mutable <c>n of m</c> counter for batch spinner updates.</summary>
+public sealed class BatchProgress(int total = 0)
+{
+    public int Current { get; private set; }
+
+    public int Total { get; private set; } = total;
+
+    /// <summary>Raise the total when an optional step is confirmed (e.g. joined model).</summary>
+    public void PlanExtra(int count = 1)
+    {
+        if (count > 0)
+        {
+            Total += count;
+        }
+    }
+
+    public void Advance(string detail)
+    {
+        Current++;
+        ActivityStatus.Update(ActivityStatus.ProgressMessage(Current, Total, detail));
+    }
+
+    public void SkipPlanned()
+    {
+        if (Total > Current)
+        {
+            Total--;
         }
     }
 }

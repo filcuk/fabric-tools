@@ -3,8 +3,11 @@ using System.Text.RegularExpressions;
 
 namespace FabricTools.Display;
 
-/// <summary>Informational GUID shortening (mirrors <c>fabric_tools.display</c>).</summary>
-public static partial class Guids
+/// <summary>
+/// Informational GUID / item / path formatting (mirrors <c>fabric_tools.display</c>).
+/// Command results (inspect, compare TARGET, manifest selectors) keep full GUIDs and do not use this.
+/// </summary>
+public static partial class DisplayFormat
 {
     public const string GuidLengthEnv = "FABRIC_TOOLS_GUID_LENGTH";
     public const int DefaultGuidLength = 7;
@@ -58,5 +61,46 @@ public static partial class Guids
         }
 
         return text[..n.Value];
+    }
+
+    /// <summary><c>Sales (a1b2c3d)</c>; only the short id when the name is missing or a GUID.</summary>
+    public static string FormatItemRef(string? name, string? itemId, Func<string, string?>? getEnv = null)
+    {
+        var label = (name ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(itemId))
+        {
+            return label.Length > 0 ? label : "-";
+        }
+
+        var shortId = FormatGuid(itemId, getEnv: getEnv);
+        if (label.Length == 0 || label == itemId || IsGuid(label))
+        {
+            return shortId;
+        }
+
+        return $"{label} ({shortId})";
+    }
+
+    /// <summary>
+    /// <paramref name="path"/> relative to the current directory when it lies under it; otherwise
+    /// absolute (<c>..\..\AppData\…</c> is harder to read than the full path).
+    /// </summary>
+    public static string FormatLocalPath(string path, string? currentDirectory = null)
+    {
+        var full = Path.GetFullPath(path);
+        var cwd = Path.TrimEndingDirectorySeparator(Path.GetFullPath(currentDirectory ?? Directory.GetCurrentDirectory()));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var trimmed = Path.TrimEndingDirectorySeparator(full);
+        if (string.Equals(trimmed, cwd, comparison))
+        {
+            return ".";
+        }
+
+        if (trimmed.StartsWith(cwd + Path.DirectorySeparatorChar, comparison))
+        {
+            return trimmed[(cwd.Length + 1)..];
+        }
+
+        return full;
     }
 }

@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <RootNamespace>FabricTools</RootNamespace>
+    <!-- LibraryImport (Win32 interop) generates unsafe marshalling stubs. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

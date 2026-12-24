@@ -41,12 +41,55 @@ public static class Prose
         ];
     }
 
+    // Click quotes names with {name!r}: No such command 'x'. / Did you mean 'a', 'b'? / Missing option '--role' / '-r'.
+    private static readonly Regex UsageCommandClause = new(@"(No such command |Did you mean )((?:'[\w\-]+'(?:, )?)+)", RegexOptions.Compiled);
+    private static readonly Regex QuotedWord = new(@"'([\w\-]+)'", RegexOptions.Compiled);
+    private static readonly Regex QuotedOption = new(@"'(\-{1,2}[a-zA-Z0-9][\w\-]*)'", RegexOptions.Compiled);
+
     /// <summary>Return Spectre markup for <paramref name="message"/> with CLI prose highlighting.</summary>
-    public static string Highlight(string message)
+    public static string Highlight(string message) => Highlight(message, []);
+
+    /// <summary>
+    /// Usage-error body: drop quotes around command and option names (values keep theirs),
+    /// highlight like prose, and colour the named commands cyan. Returns markup.
+    /// </summary>
+    public static string FormatUsageErrorMessage(string message)
+    {
+        var commands = new List<string>();
+        var plain = UsageCommandClause.Replace(message, match =>
+        {
+            var names = QuotedWord.Matches(match.Groups[2].Value).Select(m => m.Groups[1].Value);
+            commands.AddRange(names.Where(n => !n.StartsWith('-')));
+            return match.Groups[1].Value + QuotedWord.Replace(match.Groups[2].Value, "$1");
+        });
+        plain = QuotedOption.Replace(plain, "$1");
+        var extra = commands.Distinct(StringComparer.Ordinal)
+            .Select(name => (new Regex($@"(?<![\w\-]){Regex.Escape(name)}(?![\w\-])"), Palette.Id));
+        return Highlight(plain, extra);
+    }
+
+    /// <summary>Plain text of a markup string (for assertions and non-ANSI sinks).</summary>
+    public static string StripMarkup(string markup) => Markup.Remove(markup);
+
+    /// <summary>Print a primary-text hint line with prose highlighting (e.g. setup "then run: fabric-tools --help").</summary>
+    public static void EchoHint(string message, IAnsiConsole? console = null)
+    {
+        console ??= Consoles.Out;
+        console.MarkupLine(Highlight(message));
+    }
+
+    /// <summary>
+    /// <paramref name="message"/> highlighted as a string with ANSI codes, for raw prompts.
+    /// Plain text when the target console has no colour (redirected or <c>NO_COLOR</c>).
+    /// </summary>
+    public static string RenderAnsi(string message, IAnsiConsole console) =>
+        AnsiText.Render(new Markup(Highlight(message)), console);
+
+    private static string Highlight(string message, IEnumerable<(Regex Pattern, Style Style)> extra)
     {
         // Later patterns win on overlap, like successive Rich highlight_regex calls.
         var styles = new Style?[message.Length];
-        foreach (var (pattern, style) in Highlights)
+        foreach (var (pattern, style) in Highlights.Concat(extra))
         {
             foreach (Match match in pattern.Matches(message))
             {

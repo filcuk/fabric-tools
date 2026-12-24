@@ -117,7 +117,8 @@ public static class CliApp
 
         console.Write(new Markup(HelpRenderer.UsageMarkup(command)));
         console.WriteLine();
-        console.Write(Panels.Build(string.Join('\n', messages), Palette.Error, "Error", "Operation failed."));
+        var body = messages.Count == 0 ? "Operation failed." : string.Join('\n', messages);
+        console.Write(Panels.FromMarkup(Prose.FormatUsageErrorMessage(body), Palette.Error, "Error"));
         return UsageErrorCode;
     }
 
