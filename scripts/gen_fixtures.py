@@ -1321,6 +1321,32 @@ def variable_library_diff_cases() -> list[dict[str, Any]]:
     ]
 
 
+def org_app_diff_cases() -> list[dict[str, Any]]:
+    """Org App diff text: pretty-sorted definition.json only."""
+    from fabric_tools.org_app.definition import definition_to_diff_text
+
+    def part(path: str, payload: bytes) -> dict[str, str]:
+        return {"path": path, "payload": _b64(payload), "payloadType": "InlineBase64"}
+
+    definition = {
+        "parts": [
+            part(
+                "definition.json",
+                b'\xef\xbb\xbf{"elements": [{"z": 1, "a": {"\xc3\xa9": [true, null]}}],'
+                b' "$schema": "https://x/1.0.0/schema.json"}',
+            ),
+            part(".platform", b'{"config": {"logicalId": "x"}}'),
+        ]
+    }
+    return [
+        {
+            "name": "definition",
+            "definition": definition,
+            "text": definition_to_diff_text(definition),
+        }
+    ]
+
+
 def build_all() -> dict[str, str]:
     """Return fixture file path (relative to ``fixtures/``) → text (LF newlines)."""
     pack_text, inspect_line = manifest_fixture()
@@ -1342,6 +1368,7 @@ def build_all() -> dict[str, str]:
         "variable_library/diff_cases.json": _dump(
             {"texts": variable_library_diff_cases()}
         ),
+        "org_app/diff_cases.json": _dump({"texts": org_app_diff_cases()}),
         "endpoint/cases.json": _dump(
             {"workspaceId": ENDPOINT_WORKSPACE, "cases": endpoint_cases()}
         ),

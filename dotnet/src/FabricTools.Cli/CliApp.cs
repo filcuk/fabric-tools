@@ -99,6 +99,7 @@ public static class CliApp
         root.Subcommands.Add(DataflowCommand.Build());
         root.Subcommands.Add(EnvironmentCommand.Build());
         root.Subcommands.Add(NotebookCommand.Build());
+        root.Subcommands.Add(OrgAppCommand.Build());
         root.Subcommands.Add(PipelineCommand.Build());
         root.Subcommands.Add(UdfCommand.Build());
         root.Subcommands.Add(VariableLibraryCommand.Build());
