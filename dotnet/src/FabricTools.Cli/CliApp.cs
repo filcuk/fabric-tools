@@ -2,10 +2,10 @@ using System.CommandLine;
 using System.CommandLine.Help;
 using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
-using System.Reflection;
 using FabricTools.Cli.Commands;
 using FabricTools.Cli.Help;
 using FabricTools.Clients;
+using FabricTools.Setup;
 using FabricTools.Ui;
 using Spectre.Console;
 
@@ -21,15 +21,19 @@ public static class CliApp
     public const int UsageErrorCode = 2;
 
     /// <summary>Product version without build metadata (e.g. <c>0.7.0</c>).</summary>
-    public static string Version { get; } = ReadVersion();
+    public static string Version => AppVersion.Current;
 
     /// <summary>Top-level commands that never call Fabric / Power BI; an invalid endpoint override must not stop them.</summary>
     private static readonly HashSet<string> LocalOnlyCommands = new(StringComparer.Ordinal) { "env", "setup", "manifest" };
 
-    public static int Run(string[] args) => Invoke(args, Console.Out, Console.Error);
+    public static int Run(string[] args) => Invoke(args, Console.Out, Console.Error, updates: new BackgroundUpdateCheck());
 
-    /// <summary>Parse and invoke with explicit writers (tests pass <see cref="StringWriter"/>s).</summary>
-    public static int Invoke(string[] args, TextWriter output, TextWriter error, Func<string, string?>? getEnv = null)
+    /// <summary>
+    /// Parse and invoke with explicit writers (tests pass <see cref="StringWriter"/>s). <paramref name="updates"/> adds the
+    /// once-a-day update notice after the command; without it nothing is checked.
+    /// </summary>
+    public static int Invoke(
+        string[] args, TextWriter output, TextWriter error, Func<string, string?>? getEnv = null, BackgroundUpdateCheck? updates = null)
     {
         // Unquoted `-t a, b, c` is shell-split; rejoin before parsing (like the Typer entrypoint).
         var parse = Build().Parse(Parsing.EndpointParser.RejoinSpacedCsvArgv(args));
@@ -53,12 +57,32 @@ public static class CliApp
             }
         }
 
-        return parse.Invoke(new InvocationConfiguration
+        // Setup commands report on updates themselves, and must not recreate a folder that was just uninstalled.
+        var notify = updates is not null
+            && parse.Action is not (ThemedHelpAction or PrintVersionAction)
+            && parse.CommandResult.Command.Subcommands.Count == 0
+            && TopLevelCommand(parse) is { Name: not "setup" };
+        if (notify)
         {
-            Output = output,
-            Error = error,
-            EnableDefaultExceptionHandler = true,
-        });
+            updates!.Start();
+        }
+
+        try
+        {
+            return parse.Invoke(new InvocationConfiguration
+            {
+                Output = output,
+                Error = error,
+                EnableDefaultExceptionHandler = true,
+            });
+        }
+        finally
+        {
+            if (notify && updates!.ConsumeNotice() is { } notice)
+            {
+                ConsoleFor(error).Write(Panels.Build(notice, Palette.Warn, "Warning", "Warning."));
+            }
+        }
     }
 
     public static RootCommand Build()
@@ -96,6 +120,7 @@ public static class CliApp
         // Help lists commands in registration order; keep Python's _BannerGroup._COMMAND_ORDER (setup, manifest, env,
         // pack, inspect, dataflow-gen1, dataflow, environment, notebook, org-app, paginated-report, pipeline, report,
         // semantic-model, udf, variable-library).
+        root.Subcommands.Add(SetupCommand.Build());
         root.Subcommands.Add(ManifestCommand.Build());
         root.Subcommands.Add(EnvCommand.Build());
         root.Subcommands.Add(PackCommand.Build());
@@ -227,14 +252,6 @@ public static class CliApp
         return command.Subcommands.Count > 0
             ? [$"No such command {tokens[0]}."]
             : [$"Got unexpected extra argument(s) ({string.Join(' ', tokens)})"];
-    }
-
-    private static string ReadVersion()
-    {
-        var info = typeof(CliApp).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-            ?? "0.0.0";
-        var plus = info.IndexOf('+', StringComparison.Ordinal);
-        return plus >= 0 ? info[..plus] : info;
     }
 
     private sealed class PrintVersionAction : SynchronousCommandLineAction

@@ -14,6 +14,11 @@
 - **Manifest move**: `manifest move` to another folder rewrites relative `file` / `remap` paths so they still point at the same files
 - **Manifest delete filter**: `manifest delete --filter` / `-f` is now an error; the Python CLI ignored it and deleted the file
 - **Inspect output**: `inspect` lists are no longer wrapped, so piped output keeps one item per line
+- **Setup install**: the installed app is now a single exe. Installing works while an older `fabric-tools` is running, and removes the files of the Python version. It needs the release exe: a development build can no longer register a `.cmd` launcher
+- **Setup uninstall**: works when run from the installed exe; its folder is deleted right after the command exits
+- **Setup clean / status cache**: only cover files unpacked by Python versions. The stored update check no longer counts as cache and is kept by `setup clean`
+- **Setup update**: the background install writes `update\install.log` under `%LOCALAPPDATA%\fabric-tools`
+- **Update notice**: no longer shown for the rest of the day after you have updated, nor after `setup` commands
 - **Removed**: `FABRIC_TOOLS_XMLA_SCRIPT` (also gone from `env list` / `set` / `unset`) and the hidden `debug xmla-roles` commands
 
 ## v0.6.0
