@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 3,
+  "kind": "pack",
+  "entries": [
+    {
+      "kind": "notebook",
+      "workspaceId": "11111111-1111-1111-1111-111111111111",
+      "itemId": "22222222-2222-2222-2222-222222222222",
+      "file": "../src/etl.ipynb",
+      "displayName": "Café \"ETL\" \\ ✓ 😀",
+      "remap": "entry.json"
+    },
+    {
+      "kind": "pipeline",
+      "workspaceId": "11111111-1111-1111-1111-111111111111",
+      "itemId": null,
+      "file": "Load.DataPipeline"
+    },
+    {
+      "kind": "notebook",
+      "workspaceId": "44444444-4444-4444-4444-444444444444",
+      "itemId": "33333333-3333-3333-3333-333333333333",
+      "originWorkspaceId": "11111111-1111-1111-1111-111111111111",
+      "originItemId": "22222222-2222-2222-2222-222222222222"
+    },
+    {
+      "kind": "report",
+      "workspaceId": "11111111-1111-1111-1111-111111111111",
+      "itemId": "33333333-3333-3333-3333-333333333333",
+      "file": "Sales.Report",
+      "semanticModelId": "22222222-2222-2222-2222-222222222222"
+    }
+  ],
+  "remap": "../maps/prod.json"
+}

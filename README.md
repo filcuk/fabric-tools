@@ -22,9 +22,9 @@ Have you ever wanted to:
 
 ## Quick start
 
-1. Download the [latest release](https://github.com/filcuk/fabric-tools/releases/download/latest/fabric-tools.exe)
-1. Unblock the file (File → Properties)
-1. Install in PowerShell for improved speed and ease of access _(optional but recommended)_:
+1. Download the [latest release](https://github.com/filcuk/fabric-tools/releases/download/latest/fabric-tools.zip)
+1. Unblock the zip (File → Properties), then unzip it
+1. Install in PowerShell, so that `fabric-tools` works from any folder _(optional but recommended)_:
 
   ```powershell
   .\fabric-tools.exe setup install

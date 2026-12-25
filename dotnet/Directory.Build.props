@@ -14,7 +14,7 @@
     <!-- Embedded symbols: the single-file publish stays one file, stack traces keep line numbers. -->
     <DebugType>embedded</DebugType>
 
-    <!-- Keep in step with src/fabric_tools/__init__.py until the Python cutover. -->
+    <!-- Product version: raise it before tagging a release (setup update compares it with the release tag). -->
     <Version>0.7.0</Version>
     <!-- Plain `0.7.0` in ProductVersion and the version flag (setup status and update checks compare it). -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>

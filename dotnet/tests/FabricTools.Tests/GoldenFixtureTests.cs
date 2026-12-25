@@ -9,7 +9,7 @@ using FabricTools.Sync;
 
 namespace FabricTools.Tests;
 
-/// <summary>Assert the .NET port reproduces the Python-generated <c>fixtures/</c> (see <c>scripts/gen_fixtures.py</c>).</summary>
+/// <summary>Behaviour pinned by <c>fixtures/</c>: outputs of the original Python CLI, now edited by hand when behaviour changes on purpose.</summary>
 public class GoldenFixtureTests
 {
     private static readonly Func<string, IEnumerable<JsonObject>> NoList = _ => [];

@@ -36,7 +36,7 @@ public sealed class TempDir : IDisposable
     }
 }
 
-/// <summary>Golden fixtures shared with the Python tests (<c>fixtures/</c> at the repo root).</summary>
+/// <summary>Golden fixtures (<c>fixtures/</c> at the repo root).</summary>
 public static class Golden
 {
     private static readonly Lazy<string> RootDir = new(() =>
