@@ -9,6 +9,9 @@ namespace FabricTools.Ui;
 /// </summary>
 public static partial class Echo
 {
+    /// <summary>Render width that never wraps (Click echo / Rich <c>soft_wrap=True</c>).</summary>
+    public const int UnwrappedWidth = 32767;
+
     /// <summary>Write <paramref name="text"/> and a newline, styled with <paramref name="style"/> when colour is on.</summary>
     public static void Line(string text, Style? style = null, bool err = false)
     {
@@ -24,18 +27,18 @@ public static partial class Echo
         }
         else
         {
-            writer.WriteLine(AnsiText.Render(new Text(text, style), console, width: 32767));
+            writer.WriteLine(AnsiText.Render(new Text(text, style), console, width: UnwrappedWidth));
         }
 
         writer.Flush();
     }
 
-    /// <summary>Write pre-built Spectre markup as one unwrapped line.</summary>
-    public static void Markup(string markup, bool err = false)
+    /// <summary>Write pre-built Spectre markup as one unwrapped line (to <paramref name="console"/> when given).</summary>
+    public static void Markup(string markup, bool err = false, IAnsiConsole? console = null)
     {
-        var console = err ? Consoles.Err : Consoles.Out;
+        console ??= err ? Consoles.Err : Consoles.Out;
         var writer = console.Profile.Out.Writer;
-        writer.WriteLine(AnsiText.Render(new Spectre.Console.Markup(markup), console, width: 32767));
+        writer.WriteLine(AnsiText.Render(new Spectre.Console.Markup(markup), console, width: UnwrappedWidth));
         writer.Flush();
     }
 

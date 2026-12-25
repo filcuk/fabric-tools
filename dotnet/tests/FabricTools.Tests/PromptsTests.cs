@@ -27,6 +27,15 @@ public class PromptsTests
     }
 
     [Fact]
+    public void Confirm_LongMessageIsNotWrapped()
+    {
+        var message = "About to overwrite " + string.Join(' ', Enumerable.Repeat("word", 40)) + " --include-schedules / -i";
+        using var scope = new ConsoleScope("n\n");
+        Assert.False(Prompts.Confirm(message));
+        Assert.StartsWith($"{message} [y/N]: ", Ui.Echo.StripAnsi(scope.Out.Output), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Confirm_InvalidInputAsksAgain()
     {
         using var scope = new ConsoleScope("maybe\ny\n");

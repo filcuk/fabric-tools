@@ -74,16 +74,17 @@ public static class Prose
     /// <summary>Print a primary-text hint line with prose highlighting (e.g. setup "then run: fabric-tools --help").</summary>
     public static void EchoHint(string message, IAnsiConsole? console = null)
     {
-        console ??= Consoles.Out;
-        console.MarkupLine(Highlight(message));
+        // Rich Console(soft_wrap=True): never wrap at the terminal width.
+        Echo.Markup(Highlight(message), console: console ?? Consoles.Out);
     }
 
     /// <summary>
     /// <paramref name="message"/> highlighted as a string with ANSI codes, for raw prompts.
-    /// Plain text when the target console has no colour (redirected or <c>NO_COLOR</c>).
+    /// Plain text when the target console has no colour (redirected or <c>NO_COLOR</c>). Never wrapped, like Rich
+    /// <c>soft_wrap=True</c>.
     /// </summary>
     public static string RenderAnsi(string message, IAnsiConsole console) =>
-        AnsiText.Render(new Markup(Highlight(message)), console);
+        AnsiText.Render(new Markup(Highlight(message)), console, width: Echo.UnwrappedWidth);
 
     private static string Highlight(string message, IEnumerable<(Regex Pattern, Style Style)> extra)
     {

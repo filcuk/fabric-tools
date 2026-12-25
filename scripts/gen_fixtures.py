@@ -1179,6 +1179,48 @@ def dataflow_diff_cases() -> list[dict[str, Any]]:
     return [{"texts": texts, "diffs": diffs}]
 
 
+def pipeline_diff_cases() -> list[dict[str, Any]]:
+    """DataPipeline diff text: whitelist (content, optional .schedules), .platform excluded."""
+    from fabric_tools.pipeline.definition import payloads_to_diff_text
+
+    content = {
+        "properties": {
+            "activities": [{"name": "Wait_1", "type": "Wait", "dependsOn": []}],
+            "description": "é ✓",
+        },
+        "name": "ETL",
+    }
+    payload_sets: list[tuple[str, dict[str, bytes]]] = [
+        (
+            "content and schedules",
+            {
+                "pipeline-content.json": b"\xef\xbb\xbf" + json.dumps(content).encode(),
+                ".schedules": b'{"schedules": [{"z": 1, "a": true}]}',
+                ".platform": b'{"config": {"logicalId": "x"}}',
+                "extra.json": b"{}",
+            },
+        ),
+        (
+            "invalid json, crlf",
+            {
+                "pipeline-content.json": b"{not json\r\nline",
+                ".schedules": b"plain\r",
+            },
+        ),
+        ("schedules only", {".schedules": b"[]"}),
+    ]
+    return [
+        {
+            "name": name,
+            "payloads": {k: _b64(v) for k, v in payloads.items()},
+            "includeSchedules": include,
+            "text": payloads_to_diff_text(payloads, include_schedules=include),
+        }
+        for name, payloads in payload_sets
+        for include in (False, True)
+    ]
+
+
 def build_all() -> dict[str, str]:
     """Return fixture file path (relative to ``fixtures/``) → text (LF newlines)."""
     pack_text, inspect_line = manifest_fixture()
@@ -1194,6 +1236,7 @@ def build_all() -> dict[str, str]:
         "difflib/cases.json": _dump(difflib_cases()),
         "notebook/diff_cases.json": _dump(notebook_diff_cases()),
         "dataflow/diff_cases.json": _dump(dataflow_diff_cases()[0]),
+        "pipeline/diff_cases.json": _dump({"texts": pipeline_diff_cases()}),
         "endpoint/cases.json": _dump(
             {"workspaceId": ENDPOINT_WORKSPACE, "cases": endpoint_cases()}
         ),

@@ -1,0 +1,60 @@
+{
+  "texts": [
+    {
+      "name": "content and schedules",
+      "payloads": {
+        "pipeline-content.json": "77u/eyJwcm9wZXJ0aWVzIjogeyJhY3Rpdml0aWVzIjogW3sibmFtZSI6ICJXYWl0XzEiLCAidHlwZSI6ICJXYWl0IiwgImRlcGVuZHNPbiI6IFtdfV0sICJkZXNjcmlwdGlvbiI6ICJcdTAwZTkgXHUyNzEzIn0sICJuYW1lIjogIkVUTCJ9",
+        ".schedules": "eyJzY2hlZHVsZXMiOiBbeyJ6IjogMSwgImEiOiB0cnVlfV19",
+        ".platform": "eyJjb25maWciOiB7ImxvZ2ljYWxJZCI6ICJ4In19",
+        "extra.json": "e30="
+      },
+      "includeSchedules": false,
+      "text": "=== pipeline-content.json ===\n{\n  \"name\": \"ETL\",\n  \"properties\": {\n    \"activities\": [\n      {\n        \"dependsOn\": [],\n        \"name\": \"Wait_1\",\n        \"type\": \"Wait\"\n      }\n    ],\n    \"description\": \"é ✓\"\n  }\n}\n"
+    },
+    {
+      "name": "content and schedules",
+      "payloads": {
+        "pipeline-content.json": "77u/eyJwcm9wZXJ0aWVzIjogeyJhY3Rpdml0aWVzIjogW3sibmFtZSI6ICJXYWl0XzEiLCAidHlwZSI6ICJXYWl0IiwgImRlcGVuZHNPbiI6IFtdfV0sICJkZXNjcmlwdGlvbiI6ICJcdTAwZTkgXHUyNzEzIn0sICJuYW1lIjogIkVUTCJ9",
+        ".schedules": "eyJzY2hlZHVsZXMiOiBbeyJ6IjogMSwgImEiOiB0cnVlfV19",
+        ".platform": "eyJjb25maWciOiB7ImxvZ2ljYWxJZCI6ICJ4In19",
+        "extra.json": "e30="
+      },
+      "includeSchedules": true,
+      "text": "=== pipeline-content.json ===\n{\n  \"name\": \"ETL\",\n  \"properties\": {\n    \"activities\": [\n      {\n        \"dependsOn\": [],\n        \"name\": \"Wait_1\",\n        \"type\": \"Wait\"\n      }\n    ],\n    \"description\": \"é ✓\"\n  }\n}\n=== .schedules ===\n{\n  \"schedules\": [\n    {\n      \"a\": true,\n      \"z\": 1\n    }\n  ]\n}\n"
+    },
+    {
+      "name": "invalid json, crlf",
+      "payloads": {
+        "pipeline-content.json": "e25vdCBqc29uDQpsaW5l",
+        ".schedules": "cGxhaW4N"
+      },
+      "includeSchedules": false,
+      "text": "=== pipeline-content.json ===\n{not json\nline\n"
+    },
+    {
+      "name": "invalid json, crlf",
+      "payloads": {
+        "pipeline-content.json": "e25vdCBqc29uDQpsaW5l",
+        ".schedules": "cGxhaW4N"
+      },
+      "includeSchedules": true,
+      "text": "=== pipeline-content.json ===\n{not json\nline\n=== .schedules ===\nplain\n"
+    },
+    {
+      "name": "schedules only",
+      "payloads": {
+        ".schedules": "W10="
+      },
+      "includeSchedules": false,
+      "text": ""
+    },
+    {
+      "name": "schedules only",
+      "payloads": {
+        ".schedules": "W10="
+      },
+      "includeSchedules": true,
+      "text": "=== .schedules ===\n[]\n"
+    }
+  ]
+}

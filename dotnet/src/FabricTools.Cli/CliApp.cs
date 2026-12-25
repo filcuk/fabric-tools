@@ -95,6 +95,7 @@ public static class CliApp
 
         root.Subcommands.Add(NotebookCommand.Build());
         root.Subcommands.Add(DataflowCommand.Build());
+        root.Subcommands.Add(PipelineCommand.Build());
         root.Subcommands.Add(DebugCommand.Build());
 
         // Bare `fabric-tools` lists commands (exit 0); the double-click wizard arrives with interactive mode.

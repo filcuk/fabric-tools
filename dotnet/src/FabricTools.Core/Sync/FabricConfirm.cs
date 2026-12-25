@@ -77,7 +77,7 @@ public static class FabricConfirm
     /// <summary>
     /// Confirm create (<c>About to create {plural}:</c>) or overwrite before deploy. <paramref name="nameFromPath"/> names a
     /// local create when no display name is set; <paramref name="overwriteHeader"/> replaces the overwrite heading;
-    /// <paramref name="extraLines"/> follow the GUID-map line.
+    /// <paramref name="notes"/> (given whether this is a create) precede the GUID-map line; <paramref name="extraLines"/> follow it.
     /// </summary>
     public static void ConfirmDeploy(
         FabricClient client,
@@ -89,7 +89,8 @@ public static class FabricConfirm
         string? guidMapLine = null,
         IReadOnlyList<string>? extraLines = null,
         string? overwriteHeader = null,
-        Func<string, string?>? getEnv = null)
+        Func<string, string?>? getEnv = null,
+        Func<bool, IReadOnlyList<string>>? notes = null)
     {
         if (silent || items.Count == 0 || items[0].Target is not { } first)
         {
@@ -127,6 +128,11 @@ public static class FabricConfirm
                     lines.Add($"  - {remote} in {workspace}{ConfirmText.SourcePhraseFabric(client, item, " with")}");
                 }
             }
+        }
+
+        if (notes is not null)
+        {
+            lines.AddRange(notes(first.IsCreate));
         }
 
         if (!string.IsNullOrEmpty(guidMapLine))
