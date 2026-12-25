@@ -1221,6 +1221,36 @@ def pipeline_diff_cases() -> list[dict[str, Any]]:
     ]
 
 
+def udf_diff_cases() -> list[dict[str, Any]]:
+    """User Data Function diff text: nested paths, wheels as binary, .platform as JSON."""
+    from fabric_tools.udf.definition import payloads_to_diff_text
+
+    payload_sets: list[tuple[str, dict[str, bytes]]] = [
+        (
+            "full folder",
+            {
+                "definition.json": json.dumps(
+                    {"runtime": "PYTHON", "connectedDataSources": [], "é": "✓"}
+                ).encode(),
+                "function_app.py": b"import fabric\r\ndef hello():\r\n    pass",
+                "resources/functions.json": b"{}",
+                ".platform": b'{"metadata": {"type": "UserDataFunction"}}',
+                "privateLibraries/b.whl": bytes(range(40)),
+                "privateLibraries/A.WHL": b"PK",
+                "Zeta.json": b"{not json",
+            },
+        ),
+    ]
+    return [
+        {
+            "name": name,
+            "payloads": {k: _b64(v) for k, v in payloads.items()},
+            "text": payloads_to_diff_text(payloads),
+        }
+        for name, payloads in payload_sets
+    ]
+
+
 def build_all() -> dict[str, str]:
     """Return fixture file path (relative to ``fixtures/``) → text (LF newlines)."""
     pack_text, inspect_line = manifest_fixture()
@@ -1237,6 +1267,7 @@ def build_all() -> dict[str, str]:
         "notebook/diff_cases.json": _dump(notebook_diff_cases()),
         "dataflow/diff_cases.json": _dump(dataflow_diff_cases()[0]),
         "pipeline/diff_cases.json": _dump({"texts": pipeline_diff_cases()}),
+        "udf/diff_cases.json": _dump({"texts": udf_diff_cases()}),
         "endpoint/cases.json": _dump(
             {"workspaceId": ENDPOINT_WORKSPACE, "cases": endpoint_cases()}
         ),

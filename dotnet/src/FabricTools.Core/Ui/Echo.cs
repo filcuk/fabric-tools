@@ -12,24 +12,18 @@ public static partial class Echo
     /// <summary>Render width that never wraps (Click echo / Rich <c>soft_wrap=True</c>).</summary>
     public const int UnwrappedWidth = 32767;
 
-    /// <summary>Write <paramref name="text"/> and a newline, styled with <paramref name="style"/> when colour is on.</summary>
+    /// <summary>
+    /// Write <paramref name="text"/> and a newline, styled with <paramref name="style"/> when colour is on. Embedded
+    /// line breaks use the writer's newline, like Click echo to a text-mode stream (CRLF on Windows).
+    /// </summary>
     public static void Line(string text, Style? style = null, bool err = false)
     {
         var console = err ? Consoles.Err : Consoles.Out;
         var writer = console.Profile.Out.Writer;
-        if (!SupportsColor(console))
-        {
-            writer.WriteLine(StripAnsi(text));
-        }
-        else if (style is null)
-        {
-            writer.WriteLine(text);
-        }
-        else
-        {
-            writer.WriteLine(AnsiText.Render(new Text(text, style), console, width: UnwrappedWidth));
-        }
-
+        var rendered = !SupportsColor(console) ? StripAnsi(text)
+            : style is null ? text
+            : AnsiText.Render(new Text(text, style), console, width: UnwrappedWidth);
+        writer.WriteLine(TextModeNewlines(rendered, writer));
         writer.Flush();
     }
 
@@ -38,9 +32,14 @@ public static partial class Echo
     {
         console ??= err ? Consoles.Err : Consoles.Out;
         var writer = console.Profile.Out.Writer;
-        writer.WriteLine(AnsiText.Render(new Spectre.Console.Markup(markup), console, width: UnwrappedWidth));
+        writer.WriteLine(TextModeNewlines(AnsiText.Render(new Spectre.Console.Markup(markup), console, width: UnwrappedWidth), writer));
         writer.Flush();
     }
+
+    private static string TextModeNewlines(string text, TextWriter writer) =>
+        writer.NewLine == "\n" || !text.Contains('\n', StringComparison.Ordinal)
+            ? text
+            : text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", writer.NewLine, StringComparison.Ordinal);
 
     /// <summary>Remove ANSI CSI sequences (Click's <c>strip_ansi</c>).</summary>
     public static string StripAnsi(string text) => AnsiPattern().Replace(text, string.Empty);

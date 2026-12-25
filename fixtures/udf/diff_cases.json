@@ -1,0 +1,17 @@
+{
+  "texts": [
+    {
+      "name": "full folder",
+      "payloads": {
+        "definition.json": "eyJydW50aW1lIjogIlBZVEhPTiIsICJjb25uZWN0ZWREYXRhU291cmNlcyI6IFtdLCAiXHUwMGU5IjogIlx1MjcxMyJ9",
+        "function_app.py": "aW1wb3J0IGZhYnJpYw0KZGVmIGhlbGxvKCk6DQogICAgcGFzcw==",
+        "resources/functions.json": "e30=",
+        ".platform": "eyJtZXRhZGF0YSI6IHsidHlwZSI6ICJVc2VyRGF0YUZ1bmN0aW9uIn19",
+        "privateLibraries/b.whl": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJw==",
+        "privateLibraries/A.WHL": "UEs=",
+        "Zeta.json": "e25vdCBqc29u"
+      },
+      "text": "=== .platform ===\n{\n  \"metadata\": {\n    \"type\": \"UserDataFunction\"\n  }\n}\n=== Zeta.json ===\n{not json\n=== definition.json ===\n{\n  \"connectedDataSources\": [],\n  \"runtime\": \"PYTHON\",\n  \"é\": \"✓\"\n}\n=== function_app.py ===\nimport fabric\ndef hello():\n    pass\n=== privateLibraries/A.WHL ===\n<binary 2 bytes>\n=== privateLibraries/b.whl ===\n<binary 40 bytes>\n=== resources/functions.json ===\n{}\n"
+    }
+  ]
+}

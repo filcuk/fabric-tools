@@ -41,6 +41,13 @@ public static class PyPath
         return i > 0 ? name[i..] : string.Empty;
     }
 
+    /// <summary><c>Path(path).stem</c>: the name without its <see cref="Suffix"/>.</summary>
+    public static string Stem(string path)
+    {
+        var name = Name(path);
+        return name[..^Suffix(name).Length];
+    }
+
     /// <summary><c>Path(path).with_name(name)</c>.</summary>
     /// <exception cref="ArgumentException">The path has an empty name (pathlib raises ValueError).</exception>
     public static string WithName(string path, string name)

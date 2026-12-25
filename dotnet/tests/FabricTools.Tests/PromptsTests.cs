@@ -36,6 +36,20 @@ public class PromptsTests
     }
 
     [Fact]
+    public void EchoLine_UsesWriterNewlineForEmbeddedBreaks()
+    {
+        using var scope = new ConsoleScope();
+        var writer = new StringWriter { NewLine = "\r\n" };
+        Consoles.Out = Spectre.Console.AnsiConsole.Create(new Spectre.Console.AnsiConsoleSettings
+        {
+            Ansi = Spectre.Console.AnsiSupport.No,
+            Out = new Spectre.Console.AnsiConsoleOutput(writer),
+        });
+        Echo.Line("--- a\n+++ b\r\n@@ x");
+        Assert.Equal("--- a\r\n+++ b\r\n@@ x\r\n", writer.ToString());
+    }
+
+    [Fact]
     public void Confirm_InvalidInputAsksAgain()
     {
         using var scope = new ConsoleScope("maybe\ny\n");
