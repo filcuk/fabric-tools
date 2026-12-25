@@ -1347,6 +1347,36 @@ def org_app_diff_cases() -> list[dict[str, Any]]:
     ]
 
 
+def semantic_model_diff_cases() -> list[dict[str, Any]]:
+    """Semantic model diff text: code-point path order, JSON/.pbism/.bim pretty-sorted."""
+    from fabric_tools.semantic_model.definition import definition_to_diff_text
+
+    def part(path: str, payload: bytes) -> dict[str, str]:
+        return {"path": path, "payload": _b64(payload), "payloadType": "InlineBase64"}
+
+    definition = {
+        "format": "TMDL",
+        "parts": [
+            part("definition.pbism", b'\xef\xbb\xbf{"version": "5.0", "$schema": "s"}'),
+            part(
+                "definition/tables/product.tmdl", b"table Product\r\n\tcolumn \xc3\xa9"
+            ),
+            part("definition/model.tmdl", b"model Sales\n"),
+            part("Definition/Upper.tmdl", b"upper"),
+            part(".platform", b'{"metadata": {"type": "SemanticModel"}, "config": {}}'),
+            part("diagramLayout.json", b"not json\r"),
+            part("model.bim", b'{"model": {"z": 1, "a": [true, null]}}'),
+        ],
+    }
+    return [
+        {
+            "name": "tmdl",
+            "definition": definition,
+            "text": definition_to_diff_text(definition),
+        }
+    ]
+
+
 def build_all() -> dict[str, str]:
     """Return fixture file path (relative to ``fixtures/``) → text (LF newlines)."""
     pack_text, inspect_line = manifest_fixture()
@@ -1369,6 +1399,7 @@ def build_all() -> dict[str, str]:
             {"texts": variable_library_diff_cases()}
         ),
         "org_app/diff_cases.json": _dump({"texts": org_app_diff_cases()}),
+        "semantic_model/diff_cases.json": _dump({"texts": semantic_model_diff_cases()}),
         "endpoint/cases.json": _dump(
             {"workspaceId": ENDPOINT_WORKSPACE, "cases": endpoint_cases()}
         ),
