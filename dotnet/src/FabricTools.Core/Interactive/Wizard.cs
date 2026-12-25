@@ -66,7 +66,8 @@ public sealed class Wizard(
     {
         try
         {
-            Prose.EchoHint("fabric-tools interactive mode");
+            Banner.Print(Banner.Subtitle);
+            Echo.Line(string.Empty);
             Echo.Line("Use arrow keys or 1-9 + Enter to select. Esc or ← Back goes to the previous step. Ctrl+C cancels.\n");
             Ask();
             return IsRole ? runRole(RoleRequest()) : runKind(_tool, SyncRequestFromAnswers(), _options);

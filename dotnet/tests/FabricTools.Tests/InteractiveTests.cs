@@ -84,6 +84,8 @@ public sealed class InteractiveTests : IDisposable
     public void CompareFromFile()
     {
         var run = Run("notebook", "compare", "execute", "file", "./a.ipynb", Item, "No", "Yes", "Yes");
+        Assert.StartsWith(Banner.Lines[0], run.Text, StringComparison.Ordinal);
+        Assert.Contains(Banner.Subtitle, run.Text, StringComparison.Ordinal);
         Assert.Equal((ManifestKinds.Notebook, CommandMode.Compare), (run.Kind, run.Request!.Mode));
         Assert.Equal(["./a.ipynb"], run.Request.OriginValues);
         Assert.Equal([Item], run.Request.TargetValues);

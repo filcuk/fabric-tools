@@ -16,7 +16,6 @@ namespace FabricTools.Cli;
 public static class CliApp
 {
     public const string ProgramName = "fabric-tools";
-    public const string Subtitle = "CLI for working with Microsoft Fabric artifacts.";
 
     private const string InteractiveOption = "--interactive";
 
@@ -119,7 +118,7 @@ public static class CliApp
 
     public static RootCommand Build()
     {
-        var root = new RootCommand(Subtitle);
+        var root = new RootCommand(Banner.Subtitle);
 
         for (var i = root.Options.Count - 1; i >= 0; i--)
         {
@@ -213,7 +212,7 @@ public static class CliApp
         var command = parse.CommandResult.Command;
         if (command is RootCommand)
         {
-            Banner.Print(Subtitle, console);
+            Banner.Print(Banner.Subtitle, console);
         }
 
         HelpRenderer.Write(console, command);

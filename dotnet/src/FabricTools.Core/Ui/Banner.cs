@@ -2,9 +2,11 @@ using Spectre.Console;
 
 namespace FabricTools.Ui;
 
-/// <summary>Root-help ASCII banner and the <c>debug color</c> swatch.</summary>
+/// <summary>ASCII banner (root help, interactive mode) and the <c>debug color</c> swatch.</summary>
 public static class Banner
 {
+    public const string Subtitle = "CLI for working with Microsoft Fabric artifacts.";
+
     // Column splits: FABRIC | "-" gap | TOOLS.
     private const int FabricEnd = 25;
     private const int ToolsStart = 30;

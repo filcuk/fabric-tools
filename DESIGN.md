@@ -25,8 +25,8 @@ Terminal output uses a fixed role → colour contract. Use the styles in `Ui.Pal
 | Table headers | blue | `Palette.Header` | Inspect list header row |
 | Root help — Fabric panel | teal (`#8acfb3`) | `Palette.PanelFabric` | Root `--help` Fabric panel title and frame only (`Local` stays dim) |
 | Fabric in help | teal (`#8acfb3`) | `Palette.PanelFabric` (`HelpProse`) | The word **Fabric** in help prose (not `fabric-tools`) |
-| Root help — banner FABRIC | teal (`#8acfb3`) | `Palette.BannerFabric` | ASCII art ``FABRIC`` in root `--help` |
-| Root help — banner - / TOOLS | `#1d8e7a` | `Palette.BannerSep` / `Palette.BannerTools` | ASCII art hyphen gap and ``TOOLS`` in root `--help` |
+| Banner FABRIC | teal (`#8acfb3`) | `Palette.BannerFabric` | ASCII art ``FABRIC`` in root `--help` and interactive mode |
+| Banner - / TOOLS | `#1d8e7a` | `Palette.BannerSep` / `Palette.BannerTools` | ASCII art hyphen gap and ``TOOLS`` in root `--help` and interactive mode |
 | Primary text | default | no colour | Names, values, plain echoes, spinner **text**, unified diffs |
 | Activity spinner glyph | green | `Palette.Spinner` | Dots in `ActivityStatus.Busy` only |
 
