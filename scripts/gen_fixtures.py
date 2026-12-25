@@ -1251,6 +1251,40 @@ def udf_diff_cases() -> list[dict[str, Any]]:
     ]
 
 
+def environment_diff_cases() -> list[dict[str, Any]]:
+    """Environment diff text: lower-cased path order, .platform excluded, binaries."""
+    from fabric_tools.environment.definition import _parts_to_diff_text
+
+    def part(path: str, payload: bytes) -> dict[str, str]:
+        return {"path": path, "payload": _b64(payload), "payloadType": "InlineBase64"}
+
+    parts_sets = [
+        (
+            "mixed parts",
+            [
+                part(".platform", b'{"config": {"logicalId": "x"}}'),
+                part("Setting/Sparkcompute.yml", b"runtime: 1.3\r\ndriverCores: 4"),
+                part(
+                    "Libraries/PublicLibraries/environment.yml",
+                    b"\xef\xbb\xbfdeps:\n\n\n",
+                ),
+                part("Libraries/CustomLibraries/a.whl", bytes(range(10))),
+                part(
+                    "Libraries/CustomLibraries/Z.json",
+                    b'{"b": [1, 2], "a": "\xc3\xa9"}',
+                ),
+                part("libraries/lower.py", b"print(1)\n"),
+                part("Libraries/bad.yml", b"\xff\xfe"),
+                part("Libraries/empty.json", b""),
+            ],
+        ),
+    ]
+    return [
+        {"name": name, "parts": parts, "text": _parts_to_diff_text(parts)}
+        for name, parts in parts_sets
+    ]
+
+
 def build_all() -> dict[str, str]:
     """Return fixture file path (relative to ``fixtures/``) → text (LF newlines)."""
     pack_text, inspect_line = manifest_fixture()
@@ -1268,6 +1302,7 @@ def build_all() -> dict[str, str]:
         "dataflow/diff_cases.json": _dump(dataflow_diff_cases()[0]),
         "pipeline/diff_cases.json": _dump({"texts": pipeline_diff_cases()}),
         "udf/diff_cases.json": _dump({"texts": udf_diff_cases()}),
+        "environment/diff_cases.json": _dump({"texts": environment_diff_cases()}),
         "endpoint/cases.json": _dump(
             {"workspaceId": ENDPOINT_WORKSPACE, "cases": endpoint_cases()}
         ),

@@ -93,8 +93,12 @@ public static class CliApp
             Action = new PrintVersionAction(),
         });
 
-        root.Subcommands.Add(NotebookCommand.Build());
+        // Help lists commands in registration order; keep Python's _BannerGroup._COMMAND_ORDER (setup, manifest, env,
+        // inspect, dataflow-gen1, dataflow, environment, notebook, org-app, paginated-report, pipeline, report,
+        // semantic-model, udf, variable-library).
         root.Subcommands.Add(DataflowCommand.Build());
+        root.Subcommands.Add(EnvironmentCommand.Build());
+        root.Subcommands.Add(NotebookCommand.Build());
         root.Subcommands.Add(PipelineCommand.Build());
         root.Subcommands.Add(UdfCommand.Build());
         root.Subcommands.Add(DebugCommand.Build());
