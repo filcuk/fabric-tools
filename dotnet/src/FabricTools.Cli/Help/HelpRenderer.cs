@@ -16,6 +16,7 @@ internal static class HelpRenderer
     public const string FabricPanel = "Fabric";
 
     private static readonly ConditionalWeakTable<Command, string> Panels = new();
+    private static readonly ConditionalWeakTable<Option, string> Defaults = new();
 
     /// <summary>Put <paramref name="command"/> in a named commands panel of its parent's help.</summary>
     public static T InPanel<T>(this T command, string panel)
@@ -25,13 +26,21 @@ internal static class HelpRenderer
         return command;
     }
 
+    /// <summary>Show <c>[default: <paramref name="shown"/>]</c> after the option's help (Typer's shown default).</summary>
+    public static T ShowDefault<T>(this T option, string shown)
+        where T : Option
+    {
+        Defaults.AddOrUpdate(option, shown);
+        return option;
+    }
+
     public static void Write(IAnsiConsole console, Command command)
     {
         var isRoot = command is RootCommand;
         if (!isRoot && !string.IsNullOrWhiteSpace(command.Description))
         {
             console.WriteLine();
-            console.Write(new Text(" " + command.Description.Trim()));
+            console.Write(new Markup(" " + HelpProse.ToMarkup(command.Description.Trim())));
             console.WriteLine();
         }
 
@@ -87,7 +96,7 @@ internal static class HelpRenderer
         return names;
     }
 
-    /// <summary>Own options plus recursive options from ancestors (e.g. <c>--help</c>), help first.</summary>
+    /// <summary>Own options plus recursive options from ancestors (e.g. <c>--help</c>).</summary>
     internal static IEnumerable<Option> VisibleOptions(Command command)
     {
         var inherited = command.Parents.OfType<Command>()
@@ -95,7 +104,11 @@ internal static class HelpRenderer
             .SelectMany(c => c.Options)
             .Where(o => o.Recursive);
         var all = command.Options.Concat(inherited).Where(o => !o.Hidden).Distinct().ToList();
-        return all.OfType<System.CommandLine.Help.HelpOption>().Concat(all.Where(o => o is not System.CommandLine.Help.HelpOption));
+        var help = all.OfType<System.CommandLine.Help.HelpOption>().ToList();
+        var rest = all.Where(o => o is not System.CommandLine.Help.HelpOption).ToList();
+
+        // Typer lists --help last on subcommands; the root callback puts it first.
+        return command is RootCommand ? help.Concat(rest) : rest.Concat(help);
     }
 
     private static IEnumerable<Command> Ancestors(Command command)
@@ -123,13 +136,20 @@ internal static class HelpRenderer
         }
 
         grid.AddColumn(new GridColumn().NoWrap().PadLeft(0).PadRight(2));
-        grid.AddColumn(new GridColumn().NoWrap().PadLeft(0).PadRight(2));
+
+        // Typer keeps an (empty here) secondary-option column after the alias: four extra spaces.
+        grid.AddColumn(new GridColumn().NoWrap().PadLeft(0).PadRight(6));
         grid.AddColumn(new GridColumn().NoWrap().PadLeft(0).PadRight(2));
         grid.AddColumn(new GridColumn().PadLeft(0).PadRight(0));
         foreach (var option in options)
         {
             var shortAlias = option.Aliases.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? string.Empty;
-            var description = Markup.Escape(option.Description ?? string.Empty);
+            var description = HelpProse.ToMarkup(option.Description ?? string.Empty);
+            if (Defaults.TryGetValue(option, out var shown))
+            {
+                description += $" [{Palette.Dim.ToMarkup()}][[default: {Markup.Escape(shown)}]][/]";
+            }
+
             if (option.Required)
             {
                 description += $" [{Palette.RequiredLong.ToMarkup()}][[required]][/]";
@@ -160,7 +180,7 @@ internal static class HelpRenderer
         {
             grid.AddRow(
                 new Markup($"[{Palette.Id.ToMarkup()}]{Markup.Escape(command.Name)}[/]"),
-                new Text(command.Description ?? string.Empty));
+                new Markup(HelpProse.ToMarkup(command.Description ?? string.Empty)));
         }
 
         return Boxed(grid, name, name == FabricPanel ? Palette.PanelFabric : Palette.Dim);

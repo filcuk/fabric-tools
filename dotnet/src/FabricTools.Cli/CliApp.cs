@@ -31,7 +31,8 @@ public static class CliApp
     /// <summary>Parse and invoke with explicit writers (tests pass <see cref="StringWriter"/>s).</summary>
     public static int Invoke(string[] args, TextWriter output, TextWriter error, Func<string, string?>? getEnv = null)
     {
-        var parse = Build().Parse(args);
+        // Unquoted `-t a, b, c` is shell-split; rejoin before parsing (like the Typer entrypoint).
+        var parse = Build().Parse(Parsing.EndpointParser.RejoinSpacedCsvArgv(args));
         if (parse.Action is ParseErrorAction)
         {
             return ReportUsageError(parse, ConsoleFor(error));
@@ -92,6 +93,7 @@ public static class CliApp
             Action = new PrintVersionAction(),
         });
 
+        root.Subcommands.Add(NotebookCommand.Build());
         root.Subcommands.Add(DebugCommand.Build());
 
         // Bare `fabric-tools` lists commands (exit 0); the double-click wizard arrives with interactive mode.
@@ -146,7 +148,7 @@ public static class CliApp
     {
         var command = parse.CommandResult.Command;
         var unmatched = parse.UnmatchedTokens.ToHashSet(StringComparer.Ordinal);
-        var messages = parse.UnmatchedTokens.Select(token => UnmatchedTokenMessage(command, token))
+        var messages = UnmatchedTokenMessages(command, parse.UnmatchedTokens)
             .Concat(parse.Errors.Select(e => e.Message).Where(m => !unmatched.Any(t => m.Contains($"'{t}'", StringComparison.Ordinal))))
             .Distinct()
             .ToList();
@@ -158,10 +160,26 @@ public static class CliApp
         return UsageErrorCode;
     }
 
-    internal static string UnmatchedTokenMessage(Command command, string token) =>
-        token.StartsWith('-') ? $"No such option: {token}"
-        : command.Subcommands.Count > 0 ? $"No such command {token}."
-        : $"Got unexpected extra argument ({token})";
+    /// <summary>
+    /// Click reports the first unknown option alone, else the first unknown command, else every
+    /// extra argument in one <c>Got unexpected extra argument(s) (a b)</c> line.
+    /// </summary>
+    internal static IEnumerable<string> UnmatchedTokenMessages(Command command, IReadOnlyList<string> tokens)
+    {
+        if (tokens.Count == 0)
+        {
+            return [];
+        }
+
+        if (tokens.FirstOrDefault(t => t.StartsWith('-')) is { } option)
+        {
+            return [$"No such option: {option}"];
+        }
+
+        return command.Subcommands.Count > 0
+            ? [$"No such command {tokens[0]}."]
+            : [$"Got unexpected extra argument(s) ({string.Join(' ', tokens)})"];
+    }
 
     private static string ReadVersion()
     {

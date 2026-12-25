@@ -18,7 +18,7 @@ public sealed record DatasetRefreshStart(
 /// Power BI REST client for Dataflow Gen1, reports, paginated reports and dataset refresh
 /// (mirrors <c>fabric_tools.powerbi_client</c>).
 /// </summary>
-public sealed class PowerBiClient : IDisposable
+public sealed class PowerBiClient : IServiceClient
 {
     public const string DefaultBaseUrl = "https://api.powerbi.com/v1.0/myorg";
     public const int DefaultRetryAfterSeconds = 2;

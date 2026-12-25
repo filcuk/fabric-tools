@@ -15,7 +15,7 @@ public sealed record ItemJobStart(
     int RetryAfter);
 
 /// <summary>Fabric Core REST client with long-running-operation polling (mirrors <c>fabric_tools.client</c>).</summary>
-public sealed class FabricClient : IDisposable
+public sealed class FabricClient : IServiceClient
 {
     public const string DefaultBaseUrl = "https://api.fabric.microsoft.com/v1";
     public const int DefaultRetryAfterSeconds = 5;
