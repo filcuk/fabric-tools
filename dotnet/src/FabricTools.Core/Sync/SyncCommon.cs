@@ -233,8 +233,8 @@ public static class SyncCommon
             RemoteExpand.ValidateFilterUsage(nameFilter, false);
             if (!string.IsNullOrEmpty(manifest))
             {
-                var loaded = Manifest.Load(Manifest.ResolvePath(manifest));
-                return new ResolvedBundle(Manifest.DeleteTargetsFrom(loaded, expectedKind), null, true, false, false);
+                var deletePath = Manifest.ResolvePath(manifest);
+                return ResolveLoadedManifest(mode, expectedKind, Manifest.Load(deletePath), deletePath, dryRun);
             }
 
             return new ResolvedBundle(EndpointParser.BuildWorkItems(mode, [], [], dryRun: dryRun), null, false, false, false);
@@ -270,43 +270,60 @@ public static class SyncCommon
         if (!string.IsNullOrEmpty(manifest))
         {
             var path = Manifest.ResolvePath(manifest);
-            var loaded = Manifest.Load(path);
-            var (loadedItems, manifestNames) = Manifest.WorkItemsFrom(loaded, expectedKind);
-            var targets = loadedItems.Where(i => i.Target is not null).Select(i => i.Target!).ToList();
-            var files = loadedItems.Where(i => i.File is not null).Select(i => i.File!).ToList();
-            var origins = loadedItems.Where(i => i.Origin is not null).Select(i => i.Origin!).ToList();
-            if (targets.Count != loadedItems.Count)
-            {
-                throw new ManifestException($"manifest {path} has incomplete entries (need workspace on each)");
-            }
-
-            if (files.Count > 0 && origins.Count > 0)
-            {
-                throw new ManifestException($"manifest {path} mixes file and origin entries in one load");
-            }
-
-            if (files.Count == 0 && origins.Count == 0)
-            {
-                throw new ManifestException($"manifest {path} has incomplete entries (need file or origin on each)");
-            }
-
-            if (files.Count > 0 && files.Count != loadedItems.Count)
-            {
-                throw new ManifestException($"manifest {path} has incomplete entries (need file on each)");
-            }
-
-            if (origins.Count > 0 && origins.Count != loadedItems.Count)
-            {
-                throw new ManifestException($"manifest {path} has incomplete entries (need origin on each)");
-            }
-
-            var items = EndpointParser.BuildWorkItems(mode, targets, files, origins, dryRun, deployCreateOnly);
-            IReadOnlyList<string?> effectiveNames = names is { Count: > 0 } ? names : manifestNames;
-            return new ResolvedBundle(items, effectiveNames, targets.Count > 0, files.Count > 0, origins.Count > 0);
+            return ResolveLoadedManifest(mode, expectedKind, Manifest.Load(path), path, dryRun, names, deployCreateOnly);
         }
 
         var none = EndpointParser.BuildWorkItemsFromCli(mode, null, null, dryRun, deployCreateOnly);
         return new ResolvedBundle(none, names, false, false, false);
+    }
+
+    /// <summary>Work items of an already loaded single-kind manifest; <paramref name="path"/> only labels errors.</summary>
+    public static ResolvedBundle ResolveLoadedManifest(
+        CommandMode mode,
+        string expectedKind,
+        DeploymentManifest loaded,
+        string path,
+        bool dryRun,
+        IReadOnlyList<string?>? names = null,
+        bool deployCreateOnly = false)
+    {
+        if (mode == CommandMode.Delete)
+        {
+            return new ResolvedBundle(Manifest.DeleteTargetsFrom(loaded, expectedKind), null, true, false, false);
+        }
+
+        var (loadedItems, manifestNames) = Manifest.WorkItemsFrom(loaded, expectedKind);
+        var targets = loadedItems.Where(i => i.Target is not null).Select(i => i.Target!).ToList();
+        var files = loadedItems.Where(i => i.File is not null).Select(i => i.File!).ToList();
+        var origins = loadedItems.Where(i => i.Origin is not null).Select(i => i.Origin!).ToList();
+        if (targets.Count != loadedItems.Count)
+        {
+            throw new ManifestException($"manifest {path} has incomplete entries (need workspace on each)");
+        }
+
+        if (files.Count > 0 && origins.Count > 0)
+        {
+            throw new ManifestException($"manifest {path} mixes file and origin entries in one load");
+        }
+
+        if (files.Count == 0 && origins.Count == 0)
+        {
+            throw new ManifestException($"manifest {path} has incomplete entries (need file or origin on each)");
+        }
+
+        if (files.Count > 0 && files.Count != loadedItems.Count)
+        {
+            throw new ManifestException($"manifest {path} has incomplete entries (need file on each)");
+        }
+
+        if (origins.Count > 0 && origins.Count != loadedItems.Count)
+        {
+            throw new ManifestException($"manifest {path} has incomplete entries (need origin on each)");
+        }
+
+        var items = EndpointParser.BuildWorkItems(mode, targets, files, origins, dryRun, deployCreateOnly);
+        IReadOnlyList<string?> effectiveNames = names is { Count: > 0 } ? names : manifestNames;
+        return new ResolvedBundle(items, effectiveNames, targets.Count > 0, files.Count > 0, origins.Count > 0);
     }
 
     private static ClassifiedEndpoints Expand(

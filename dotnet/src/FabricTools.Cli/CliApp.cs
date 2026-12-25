@@ -33,7 +33,7 @@ public static class CliApp
     {
         // Unquoted `-t a, b, c` is shell-split; rejoin before parsing (like the Typer entrypoint).
         var parse = Build().Parse(Parsing.EndpointParser.RejoinSpacedCsvArgv(args));
-        if (parse.Action is ParseErrorAction)
+        if (parse.Action is ParseErrorAction || OptionLikeArgument(parse) is not null)
         {
             return ReportUsageError(parse, ConsoleFor(error));
         }
@@ -94,8 +94,12 @@ public static class CliApp
         });
 
         // Help lists commands in registration order; keep Python's _BannerGroup._COMMAND_ORDER (setup, manifest, env,
-        // inspect, dataflow-gen1, dataflow, environment, notebook, org-app, paginated-report, pipeline, report,
+        // pack, inspect, dataflow-gen1, dataflow, environment, notebook, org-app, paginated-report, pipeline, report,
         // semantic-model, udf, variable-library).
+        root.Subcommands.Add(ManifestCommand.Build());
+        root.Subcommands.Add(EnvCommand.Build());
+        root.Subcommands.Add(PackCommand.Build());
+        root.Subcommands.Add(InspectCommand.Build());
         root.Subcommands.Add(DataflowGen1Command.Build());
         root.Subcommands.Add(DataflowCommand.Build());
         root.Subcommands.Add(EnvironmentCommand.Build());
@@ -156,21 +160,46 @@ public static class CliApp
         HelpRenderer.Write(console, command);
     }
 
+    /// <summary>
+    /// A positional value that looks like an option, e.g. <c>env set --nope x</c>: System.CommandLine accepts it, Click does not.
+    /// After <c>--</c> such values are meant literally.
+    /// </summary>
+    private static string? OptionLikeArgument(ParseResult parse) =>
+        parse.Tokens.Any(t => t.Type == TokenType.DoubleDash)
+            ? null
+            : parse.CommandResult.Command.Arguments
+                .SelectMany(a => parse.GetResult(a)?.Tokens ?? [])
+                .Select(t => t.Value)
+                .FirstOrDefault(v => v.Length > 1 && v[0] == '-');
+
     /// <summary>Click-style usage error: Usage line, then an Error panel; exit 2.</summary>
     private static int ReportUsageError(ParseResult parse, IAnsiConsole console)
     {
         var command = parse.CommandResult.Command;
-        var unmatched = parse.UnmatchedTokens.ToHashSet(StringComparer.Ordinal);
-        var missing = command.Options.Where(o => o.Required && parse.GetResult(o) is null or OptionResult { Implicit: true }).ToList();
+        var missingArgument = command.Arguments.FirstOrDefault(a => a.Arity.MinimumNumberOfValues > 0 && parse.GetResult(a) is not { Tokens.Count: > 0 });
+        var missingOption = command.Options.FirstOrDefault(o => o.Required && parse.GetResult(o) is null or OptionResult { Implicit: true });
 
-        // Like Click: an unknown option wins, then the first missing required option alone, then extra arguments.
-        var messages = missing.Count > 0 && !unmatched.Any(t => t.StartsWith('-'))
-            ? [$"Missing option {string.Join(" / ", missing[0].Aliases.Prepend(missing[0].Name))}."]
-            : UnmatchedTokenMessages(command, parse.UnmatchedTokens)
-                .Concat(parse.Errors.Select(e => e.Message).Where(m =>
-                    !unmatched.Concat(missing.Select(o => o.Name)).Any(t => m.Contains($"'{t}'", StringComparison.Ordinal))))
-                .Distinct()
-                .ToList();
+        // Like Click: an unknown option alone, then the first missing argument, then the first missing option, then the rest.
+        List<string> messages;
+        if ((OptionLikeArgument(parse) ?? parse.UnmatchedTokens.FirstOrDefault(t => t.StartsWith('-'))) is { } unknown)
+        {
+            messages = [$"No such option: {unknown}"];
+        }
+        else if (missingArgument is not null)
+        {
+            messages = [$"Missing argument '{HelpRenderer.ArgumentName(missingArgument)}'."];
+        }
+        else if (missingOption is not null)
+        {
+            messages = [$"Missing option {string.Join(" / ", missingOption.Aliases.Prepend(missingOption.Name))}."];
+        }
+        else
+        {
+            var unmatched = parse.UnmatchedTokens;
+            messages = [.. UnmatchedTokenMessages(command, unmatched)
+                .Concat(parse.Errors.Select(e => e.Message).Where(m => !unmatched.Any(t => m.Contains($"'{t}'", StringComparison.Ordinal))))
+                .Distinct()];
+        }
 
         console.Write(new Markup(HelpRenderer.UsageMarkup(command)));
         console.WriteLine();

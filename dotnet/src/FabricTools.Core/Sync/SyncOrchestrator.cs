@@ -34,6 +34,12 @@ public sealed class SyncRequest
     /// <summary>Pack orchestration's per-target maps (wins over <see cref="RemapValues"/> and manifest refs).</summary>
     public IReadOnlyList<IReadOnlyDictionary<string, string>?>? GuidMapsOverride { get; init; }
 
+    /// <summary>One kind's entries of a loaded pack (pack orchestration); replaces targets, origins and <see cref="Manifest"/>.</summary>
+    public DeploymentManifest? PackEntries { get; init; }
+
+    /// <summary>File the <see cref="PackEntries"/> came from, for messages.</summary>
+    public string? PackPath { get; init; }
+
     /// <summary>Environment lookup for read-only and confirm notes (tests inject one).</summary>
     public Func<string, string?>? GetEnv { get; init; }
 
@@ -438,7 +444,9 @@ public static class SyncOrchestrator
 
     /// <summary>Adapt <see cref="SyncCommon.ResolveSyncInputs"/> for one manifest kind.</summary>
     public static ResolveInputsFn StandardResolve(string expectedKind, bool deployCreateOnly = false) =>
-        (req, listItems, kindLabel) => SyncCommon.ResolveSyncInputs(
+        (req, listItems, kindLabel) => req.PackEntries is { } pack
+            ? SyncCommon.ResolveLoadedManifest(req.Mode, expectedKind, pack, req.PackPath ?? "pack", req.DryRun, req.Names, deployCreateOnly)
+            : SyncCommon.ResolveSyncInputs(
             req.Mode,
             expectedKind,
             req.TargetValues,

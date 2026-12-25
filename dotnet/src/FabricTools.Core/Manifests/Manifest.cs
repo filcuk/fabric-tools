@@ -215,27 +215,22 @@ public static class Manifest
     {
         RequirePack(manifest);
         RequireHomogeneousKind(manifest, expectedKind);
-        var items = new List<WorkItem>();
-        var missing = new List<string>();
-        for (var index = 0; index < manifest.Entries.Count; index++)
-        {
-            var entry = manifest.Entries[index];
-            if (entry.ItemId is null)
-            {
-                missing.Add($"entries[{index}] workspaceId={entry.WorkspaceId}");
-                continue;
-            }
+        RequireItemIds(manifest);
+        return [.. manifest.Entries.Select(entry => new WorkItem(new Target(entry.WorkspaceId, entry.ItemId), null))];
+    }
 
-            items.Add(new WorkItem(new Target(entry.WorkspaceId, entry.ItemId), null));
-        }
-
+    /// <summary>Delete needs <c>itemId</c> on every entry (checked across a whole pack before anything is deleted).</summary>
+    public static void RequireItemIds(DeploymentManifest manifest)
+    {
+        var missing = manifest.Entries
+            .Select((entry, index) => entry.ItemId is null ? $"entries[{index}] workspaceId={entry.WorkspaceId}" : null)
+            .OfType<string>()
+            .ToList();
         if (missing.Count > 0)
         {
             throw new ManifestException(
                 "delete via --manifest requires itemId on every entry; missing on: " + string.Join(", ", missing));
         }
-
-        return items;
     }
 
     /// <summary>
@@ -449,7 +444,10 @@ public static class Manifest
         return resolved;
     }
 
-    /// <summary>Move an existing <c>.ftdep</c> to a file path, creating parents (caller confirms).</summary>
+    /// <summary>
+    /// Move an existing <c>.ftdep</c> to a file path, creating parents (caller confirms). In another folder the manifest is
+    /// rewritten so its relative <c>file</c> / <c>remap</c> paths still point at the same files.
+    /// </summary>
     public static (string Source, string Destination) MoveFile(string source, string destination)
     {
         var src = ResolvePath(source);
@@ -471,8 +469,17 @@ public static class Manifest
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(dst))!);
-            System.IO.File.Move(src, dst, overwrite: true);
+            var folder = Path.GetDirectoryName(Path.GetFullPath(dst))!;
+            Directory.CreateDirectory(folder);
+            if (!PyPath.SamePath(folder, Path.GetDirectoryName(Path.GetFullPath(src))!) && TryLoad(src) is { } loaded)
+            {
+                Save(dst, loaded);
+                System.IO.File.Delete(src);
+            }
+            else
+            {
+                System.IO.File.Move(src, dst, overwrite: true);
+            }
         }
         catch (Exception exc) when (exc is IOException or UnauthorizedAccessException)
         {
@@ -480,6 +487,19 @@ public static class Manifest
         }
 
         return (src, dst);
+    }
+
+    /// <summary><c>null</c> for a manifest this version cannot read (it is then moved as it is).</summary>
+    private static DeploymentManifest? TryLoad(string path)
+    {
+        try
+        {
+            return Load(path);
+        }
+        catch (ManifestException)
+        {
+            return null;
+        }
     }
 
     /// <summary>One-line summary for listing manifests in a directory.</summary>

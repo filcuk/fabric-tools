@@ -8,6 +8,12 @@
 - **Role members without PowerShell**: `semantic-model role …` no longer needs PowerShell or the SqlServer module, and never offers to install it. `role list --silent` / `-s` is still accepted but has nothing to skip
 - **Role member timeouts**: a timeout while saving now says that the change may still have been saved. Ctrl+C stops the remaining models; the Python CLI carried on with them
 - **Run / refresh network errors**: a lost connection now shows an Error panel for that item ("status unknown", with the job id) and the remaining targets still run; the Python CLI stopped at the first one
+- **Pack checks first**: `pack` validates every entry before the first kind starts; the Python CLI could stop on a bad entry with part of the pack already applied
+- **Pack created ids**: `pack deploy` writes new `itemId`s (and report `semanticModelId`s) back to the `.ftdep` after each kind, so a second deploy overwrites instead of creating duplicates
+- **Pack compare / dry-run**: now report every kind; the Python CLI stopped at the first kind with a difference or failure
+- **Manifest move**: `manifest move` to another folder rewrites relative `file` / `remap` paths so they still point at the same files
+- **Manifest delete filter**: `manifest delete --filter` / `-f` is now an error; the Python CLI ignored it and deleted the file
+- **Inspect output**: `inspect` lists are no longer wrapped, so piped output keeps one item per line
 - **Removed**: `FABRIC_TOOLS_XMLA_SCRIPT` (also gone from `env list` / `set` / `unset`) and the hidden `debug xmla-roles` commands
 
 ## v0.6.0

@@ -121,7 +121,7 @@ internal static class SyncOptions
     };
 
     /// <summary>Boolean switch that takes no value.</summary>
-    public static Option<bool> Flag(string name, string alias, string help, bool defaultValue = false) => new(name, alias)
+    public static Option<bool> Flag(string name, string? alias, string help, bool defaultValue = false) => new(name, alias is null ? [] : [alias])
     {
         Description = help,
         Arity = ArgumentArity.Zero,

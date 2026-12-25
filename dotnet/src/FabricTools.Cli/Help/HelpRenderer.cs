@@ -13,16 +13,26 @@ namespace FabricTools.Cli.Help;
 internal static class HelpRenderer
 {
     public const string DefaultPanel = "Commands";
+    public const string LocalPanel = "Local";
     public const string FabricPanel = "Fabric";
 
     private static readonly ConditionalWeakTable<Command, string> Panels = new();
     private static readonly ConditionalWeakTable<Option, string> Defaults = new();
+    private static readonly ConditionalWeakTable<Command, string> ShortHelp = new();
 
     /// <summary>Put <paramref name="command"/> in a named commands panel of its parent's help.</summary>
     public static T InPanel<T>(this T command, string panel)
         where T : Command
     {
         Panels.AddOrUpdate(command, panel);
+        return command;
+    }
+
+    /// <summary>Text for the parent's command list when it differs from the description (Typer <c>short_help</c>).</summary>
+    public static T WithShortHelp<T>(this T command, string text)
+        where T : Command
+    {
+        ShortHelp.AddOrUpdate(command, text);
         return command;
     }
 
@@ -49,6 +59,11 @@ internal static class HelpRenderer
         console.WriteLine();
         console.WriteLine();
 
+        if (command.Arguments.Count > 0)
+        {
+            console.Write(ArgumentsPanel(command.Arguments));
+        }
+
         var options = VisibleOptions(command).ToList();
         if (options.Count > 0)
         {
@@ -73,6 +88,8 @@ internal static class HelpRenderer
         {
             parts.Add($"[{Palette.Option.ToMarkup()}][[OPTIONS]][/]");
         }
+
+        parts.AddRange(command.Arguments.Select(a => $"[{Palette.Metavar.ToMarkup()}]{Markup.Escape(ArgumentName(a))}[/]"));
 
         // Groups always advertise COMMAND, even when every subcommand is hidden (Typer does too).
         if (command.Subcommands.Count > 0)
@@ -124,6 +141,29 @@ internal static class HelpRenderer
     internal static IEnumerable<Command> VisibleSubcommands(Command command) => command.Subcommands.Where(c => !c.Hidden);
 
     private static string PanelOf(Command command) => Panels.TryGetValue(command, out var panel) ? panel : DefaultPanel;
+
+    /// <summary>Upper-case name in usage lines and errors, like Click.</summary>
+    internal static string ArgumentName(Argument argument) => argument.Name.ToUpperInvariant();
+
+    /// <summary>Positional arguments (all required in this CLI).</summary>
+    private static Panel ArgumentsPanel(IEnumerable<Argument> arguments)
+    {
+        var grid = new Grid();
+        grid.AddColumn(new GridColumn().NoWrap().PadLeft(0).PadRight(4));
+        grid.AddColumn(new GridColumn().NoWrap().PadLeft(0).PadRight(6));
+        grid.AddColumn(new GridColumn().NoWrap().PadLeft(0).PadRight(2));
+        grid.AddColumn(new GridColumn().PadLeft(0).PadRight(0));
+        foreach (var argument in arguments)
+        {
+            grid.AddRow(
+                new Markup($"[{Palette.Error.ToMarkup()}]*[/]"),
+                new Markup($"[{Palette.Option.ToMarkup()}]{Markup.Escape(argument.Name)}[/]"),
+                new Markup($"[{Palette.Metavar.ToMarkup()}]TEXT[/]"),
+                new Markup($"{HelpProse.ToMarkup(argument.Description ?? string.Empty)} [{Palette.RequiredLong.ToMarkup()}][[required]][/]"));
+        }
+
+        return Boxed(grid, "Arguments", Palette.Dim);
+    }
 
     private static Panel OptionsPanel(IReadOnlyList<Option> options)
     {
@@ -180,7 +220,7 @@ internal static class HelpRenderer
         {
             grid.AddRow(
                 new Markup($"[{Palette.Id.ToMarkup()}]{Markup.Escape(command.Name)}[/]"),
-                new Markup(HelpProse.ToMarkup(command.Description ?? string.Empty)));
+                new Markup(HelpProse.ToMarkup(ShortHelp.TryGetValue(command, out var text) ? text : command.Description ?? string.Empty)));
         }
 
         return Boxed(grid, name, name == FabricPanel ? Palette.PanelFabric : Palette.Dim);

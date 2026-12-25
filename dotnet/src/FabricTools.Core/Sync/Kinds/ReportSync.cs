@@ -83,6 +83,11 @@ public static class ReportSync
     /// <summary>Per-entry <c>semanticModelId</c> when the run is driven by <c>-m</c> alone (no CLI targets / origins).</summary>
     private static List<string?>? ManifestSemanticModelIds(SyncRequest req)
     {
+        if (req.PackEntries is { } pack)
+        {
+            return Manifest.SemanticModelIds(pack);
+        }
+
         if (string.IsNullOrEmpty(req.Manifest) || req.TargetValues is { Count: > 0 } || req.OriginValues is { Count: > 0 })
         {
             return null;
