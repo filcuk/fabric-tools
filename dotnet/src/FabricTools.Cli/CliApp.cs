@@ -100,6 +100,7 @@ public static class CliApp
         root.Subcommands.Add(EnvironmentCommand.Build());
         root.Subcommands.Add(NotebookCommand.Build());
         root.Subcommands.Add(OrgAppCommand.Build());
+        root.Subcommands.Add(PaginatedReportCommand.Build());
         root.Subcommands.Add(PipelineCommand.Build());
         root.Subcommands.Add(ReportCommand.Build());
         root.Subcommands.Add(SemanticModelCommand.Build());

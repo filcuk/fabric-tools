@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import sys
 import tempfile
 import warnings
@@ -1409,6 +1410,46 @@ def report_diff_cases() -> list[dict[str, Any]]:
     ]
 
 
+def paginated_report_diff_cases() -> list[dict[str, Any]]:
+    """RDL diff text (newlines / BOM only) and which bytes are rejected."""
+    from fabric_tools.paginated_report.definition import (
+        DefinitionError,
+        rdl_to_diff_text,
+    )
+
+    ns = b'xmlns="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition"'
+    inputs = {
+        "bom_crlf": b"\xef\xbb\xbf<?xml version='1.0'?>\r\n<Report " + ns + b"/>\r\n",
+        "lone_cr_no_trailing_newline": b"<Report>\r<Width>\xc3\xa9</Width></Report>",
+        "prefixed_root": b'<r:Report xmlns:r="urn:x"><r:Body/></r:Report>',
+        "other_encoding_declared": b'<?xml version="1.0" encoding="utf-16"?><Report/>',
+        "internal_dtd": b'<!DOCTYPE Report [<!ENTITY a "b">]><Report>&a;</Report>',
+        "empty": b"",
+        "whitespace": b" \t\r\n\x0b\x0c",
+        "bom_only": b"\xef\xbb\xbf",
+        "wrong_root": b'<x:Other xmlns:x="urn:x"/>',
+        "wrong_case_root": b"<report/>",
+        "not_xml": b"nope",
+        "mismatched_tag": b"<Report></Repor>",
+        "trailing_junk": b"<Report/>x",
+        "unbound_prefix": b"<x:Report/>",
+        "undefined_entity": b"<Report>&foo;</Report>",
+        "late_declaration": b' <?xml version="1.0"?><Report/>',
+        "invalid_utf8": b"<Report>\xff</Report>",
+    }
+    cases: list[dict[str, Any]] = []
+    for name, data in inputs.items():
+        text: str | None = None
+        error: str | None = None
+        try:
+            text = rdl_to_diff_text(data)
+        except DefinitionError as exc:
+            # Parser detail differs between runtimes; pin the part we word ourselves.
+            error = re.sub(r"(invalid XML|not valid UTF-8): .*", r"\1: ", str(exc))
+        cases.append({"name": name, "rdl": _b64(data), "text": text, "error": error})
+    return cases
+
+
 def build_all() -> dict[str, str]:
     """Return fixture file path (relative to ``fixtures/``) → text (LF newlines)."""
     pack_text, inspect_line = manifest_fixture()
@@ -1431,6 +1472,9 @@ def build_all() -> dict[str, str]:
             {"texts": variable_library_diff_cases()}
         ),
         "org_app/diff_cases.json": _dump({"texts": org_app_diff_cases()}),
+        "paginated_report/diff_cases.json": _dump(
+            {"cases": paginated_report_diff_cases()}
+        ),
         "report/diff_cases.json": _dump({"texts": report_diff_cases()}),
         "semantic_model/diff_cases.json": _dump({"texts": semantic_model_diff_cases()}),
         "endpoint/cases.json": _dump(
