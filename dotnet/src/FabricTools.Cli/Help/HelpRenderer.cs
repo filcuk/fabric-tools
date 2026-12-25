@@ -132,7 +132,7 @@ internal static class HelpRenderer
         var grid = new Grid();
         if (anyRequired)
         {
-            grid.AddColumn(new GridColumn().NoWrap().PadLeft(0).PadRight(0));
+            grid.AddColumn(new GridColumn().NoWrap().PadLeft(0).PadRight(1));
         }
 
         grid.AddColumn(new GridColumn().NoWrap().PadLeft(0).PadRight(2));

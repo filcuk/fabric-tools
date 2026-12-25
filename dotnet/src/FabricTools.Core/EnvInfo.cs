@@ -43,9 +43,8 @@ public static class EnvInfo
             DisplayFormat.GuidLengthEnv,
             $"GUID prefix length in messages (default {DisplayFormat.DefaultGuidLength}; full for whole GUIDs).",
             EnvKind.Value),
-        new("FABRIC_TOOLS_XMLA_SCRIPT", "Override path to xmla_role_members.ps1 (RLS role membership).", EnvKind.Value),
-        new("FABRIC_TOOLS_XMLA_TIMEOUT", "XMLA role-operation timeout in seconds (default 25).", EnvKind.Value),
-        new("FABRIC_TOOLS_XMLA_CONNECT_TIMEOUT", "XMLA connect timeout in seconds (default 15; capped by overall timeout).", EnvKind.Value),
+        new(Xmla.XmlaRoles.TimeoutEnv, "XMLA role-operation timeout in seconds (default 25).", EnvKind.Value),
+        new(Xmla.XmlaRoles.ConnectTimeoutEnv, "XMLA connect timeout in seconds (default 15; capped by overall timeout).", EnvKind.Value),
         new(
             ServiceEndpoints.EndpointEnv,
             "Local emulator base URL (loopback only); redirects Fabric, Power BI and XMLA and skips Azure sign-in.",

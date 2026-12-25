@@ -70,6 +70,9 @@ internal static class SyncOptions
         $"{WsArtifact} GUID. Repeatable or comma-separated (spaces after commas OK). " +
         $"Also accepts {WsStar} (all items of this kind).");
 
+    public static readonly string RoleTargetHelp = OptionHelp(
+        $"{WsArtifact} or {WsStar}. Repeatable or comma-separated (spaces after commas OK).");
+
     public static readonly string DryRunDownloadHelp = OptionHelp("Validate targets and/or files only; do not download.");
 
     public static readonly string DryRunDeployHelp = OptionHelp("Validate targets and/or sources only; do not deploy.");
@@ -92,6 +95,14 @@ internal static class SyncOptions
     {
         Description = help,
         Arity = ArgumentArity.ExactlyOne,
+    };
+
+    /// <summary>Single text option that must be given (Typer <c>...</c>); marked <c>[required]</c> in help.</summary>
+    public static Option<string?> RequiredText(string name, string? alias, string help) => new(name, alias is null ? [] : [alias])
+    {
+        Description = help,
+        Arity = ArgumentArity.ExactlyOne,
+        Required = true,
     };
 
     /// <summary>Boolean switch that takes no value.</summary>

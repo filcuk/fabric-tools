@@ -7,7 +7,7 @@ using Spectre.Console;
 
 namespace FabricTools.Cli.Commands;
 
-/// <summary>Hidden <c>debug</c> group (mirrors <c>cli/commands/debug.py</c>; xmla-roles ports in a later phase).</summary>
+/// <summary>Hidden <c>debug</c> group (mirrors <c>cli/commands/debug.py</c>).</summary>
 internal static class DebugCommand
 {
     public static Command Build()

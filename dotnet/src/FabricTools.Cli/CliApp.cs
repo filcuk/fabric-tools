@@ -161,10 +161,16 @@ public static class CliApp
     {
         var command = parse.CommandResult.Command;
         var unmatched = parse.UnmatchedTokens.ToHashSet(StringComparer.Ordinal);
-        var messages = UnmatchedTokenMessages(command, parse.UnmatchedTokens)
-            .Concat(parse.Errors.Select(e => e.Message).Where(m => !unmatched.Any(t => m.Contains($"'{t}'", StringComparison.Ordinal))))
-            .Distinct()
-            .ToList();
+        var missing = command.Options.Where(o => o.Required && parse.GetResult(o) is null or OptionResult { Implicit: true }).ToList();
+
+        // Like Click: an unknown option wins, then the first missing required option alone, then extra arguments.
+        var messages = missing.Count > 0 && !unmatched.Any(t => t.StartsWith('-'))
+            ? [$"Missing option {string.Join(" / ", missing[0].Aliases.Prepend(missing[0].Name))}."]
+            : UnmatchedTokenMessages(command, parse.UnmatchedTokens)
+                .Concat(parse.Errors.Select(e => e.Message).Where(m =>
+                    !unmatched.Concat(missing.Select(o => o.Name)).Any(t => m.Contains($"'{t}'", StringComparison.Ordinal))))
+                .Distinct()
+                .ToList();
 
         console.Write(new Markup(HelpRenderer.UsageMarkup(command)));
         console.WriteLine();

@@ -163,3 +163,5 @@ If SqlServer is missing, the CLI offers `Install-Module SqlServer -Scope Current
 - Add/remove are idempotent (`changed: false` when already present / absent)
 - Prefer PowerShell 7 (`pwsh`) when available; 5.1 works with a current SqlServer module
 - Hidden `debug xmla-roles` remains available for low-level probing
+
+**.NET port:** none of the PowerShell parts apply. TOM (`Microsoft.AnalysisServices`) is built into the exe by `dotnet/src/FabricTools.Tom`, which needs the Windows Desktop framework, so the CLI and the tests target `net10.0-windows` while Core stays `net10.0`. The timeout variables and limits are the same; `XmlaWatchdog` runs the call on a background thread and gives up on it when `Connect` hangs. An abandoned call cannot start saving afterwards.

@@ -3,6 +3,8 @@ using FabricTools.Cli.Help;
 using FabricTools.Clients;
 using FabricTools.Sync;
 using FabricTools.Sync.Kinds;
+using FabricTools.Tom;
+using FabricTools.Xmla;
 using static FabricTools.Cli.Commands.SyncOptions;
 
 namespace FabricTools.Cli.Commands;
@@ -17,6 +19,8 @@ internal static class SemanticModelCommand
 
     internal static Func<string, string?>? GetEnv { get; set; }
 
+    internal static Func<IXmlaRoleClient>? MakeRoleClient { get; set; }
+
     public static Command Build()
     {
         var model = new Command("semantic-model", "Fabric semantic model items.").InPanel(HelpRenderer.FabricPanel);
@@ -24,6 +28,7 @@ internal static class SemanticModelCommand
         model.Subcommands.Add(Deploy());
         model.Subcommands.Add(Compare());
         model.Subcommands.Add(Delete());
+        model.Subcommands.Add(Role());
         CliApp.ShowHelpWhenBare(model);
         return model;
     }
@@ -136,6 +141,62 @@ internal static class SemanticModelCommand
             NameFilter = parse.GetValue(filter),
             Manifest = parse.GetValue(manifest),
         }));
+        return command;
+    }
+
+    private static Command Role()
+    {
+        var member = new Command("member", "Add or remove members on a semantic-model RLS role.")
+        {
+            RoleAction("add", "Add a member to an RLS role on semantic model(s) via XMLA.", XmlaRoleAction.MemberAdd),
+            RoleAction("remove", "Remove a member from an RLS role on semantic model(s) via XMLA.", XmlaRoleAction.MemberRemove),
+        };
+        CliApp.ShowHelpWhenBare(member);
+        var role = new Command("role", "Manage semantic-model RLS role membership (XMLA).")
+        {
+            RoleAction("list", "List RLS roles and members for semantic model(s) via XMLA.", XmlaRoleAction.List),
+            member,
+        };
+        CliApp.ShowHelpWhenBare(role);
+        return role;
+    }
+
+    private static Command RoleAction(string name, string description, XmlaRoleAction action)
+    {
+        var listing = action == XmlaRoleAction.List;
+        var target = Target(RoleTargetHelp);
+        target.Required = true;
+        var role = RequiredText("--role", "-r", "Model role name.");
+        var member = RequiredText("--member", null, "Member UPN or Entra group display name (AzureAD).");
+        var filter = Filter();
+        var silent = Flag("--silent", "-s", listing ? OptionHelp("Accepted for scripts; listing never prompts.") : SilentHelp);
+        var dryRun = DryRun(OptionHelp(listing
+            ? "Resolve targets only; do not call XMLA."
+            : "Resolve targets and confirm plan only; do not mutate."));
+        var command = new Command(name, description) { target };
+        if (!listing)
+        {
+            command.Options.Add(role);
+            command.Options.Add(member);
+        }
+
+        command.Options.Add(filter);
+        command.Options.Add(silent);
+        command.Options.Add(dryRun);
+        command.SetAction(parse => SemanticModelRoleSync.RunSemanticModelRoleCommand(
+            new SemanticModelRoleRequest
+            {
+                Action = action,
+                TargetValues = Values(parse, target),
+                NameFilter = parse.GetValue(filter),
+                RoleName = listing ? null : parse.GetValue(role),
+                MemberName = listing ? null : parse.GetValue(member),
+                Silent = parse.GetValue(silent),
+                DryRun = parse.GetValue(dryRun),
+                GetEnv = GetEnv,
+            },
+            MakeRoleClient?.Invoke() ?? new TomRoleClient(),
+            MakeClient));
         return command;
     }
 

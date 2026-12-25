@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
@@ -19,6 +20,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\FabricTools.Core\FabricTools.Core.csproj" />
     <ProjectReference Include="..\..\src\FabricTools.Cli\FabricTools.Cli.csproj" />
+    <ProjectReference Include="..\..\src\FabricTools.Tom\FabricTools.Tom.csproj" />
   </ItemGroup>
 
 </Project>
