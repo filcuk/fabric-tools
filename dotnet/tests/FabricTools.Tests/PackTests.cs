@@ -191,6 +191,27 @@ public sealed class PackTests : IDisposable
     }
 
     [Fact]
+    public void DownloadDryRunAcceptsMissingFolders()
+    {
+        var pack = Pack();
+        Directory.Delete(_tmp.Combine("Vars.VariableLibrary"), recursive: true);
+        using (var scope = new ConsoleScope())
+        {
+            Assert.Equal(ExitCodes.Ok, Run(CommandMode.Download, pack, dryRun: true));
+            Assert.Contains("(will be created)", scope.Out.Output, StringComparison.Ordinal);
+            Assert.Contains("(will be overwritten)", scope.Out.Output, StringComparison.Ordinal);
+            Assert.False(Directory.Exists(_tmp.Combine("Vars.VariableLibrary")));
+        }
+
+        _tmp.Write("Vars.VariableLibrary", "a file in the way");
+        using (var scope = new ConsoleScope())
+        {
+            Assert.Equal(ExitCodes.User, Run(CommandMode.Download, pack, dryRun: true));
+            Assert.Contains("local fail", scope.Err.Output, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void DeclinedPromptStopsThePack()
     {
         using var scope = new ConsoleScope("n\n");

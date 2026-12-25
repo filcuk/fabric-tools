@@ -28,7 +28,7 @@ public static class FabricDryRun
         string kindLabel)
     {
         var results = new List<CheckResult>();
-        if (hasFiles)
+        if (hasFiles && mode != CommandMode.Download)
         {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var file in items.Select(i => i.File).OfType<string>())

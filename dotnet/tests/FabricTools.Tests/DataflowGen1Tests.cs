@@ -292,6 +292,24 @@ public class DataflowGen1Tests
     }
 
     [Fact]
+    public void DownloadDryRunAcceptsMissingFile()
+    {
+        using var tmp = new TempDir();
+        var fake = new Fake();
+        using var scope = new ConsoleScope();
+        Assert.Equal(ExitCodes.Ok, fake.Run(new SyncRequest
+        {
+            Mode = CommandMode.Download,
+            OriginValues = [$"{WS}:{Flow}"],
+            TargetValues = [tmp.Combine("Sales")],
+            DryRun = true,
+            GetEnv = _ => null,
+        }));
+        Assert.Contains("Sales.json (will be created)", Clean(scope.Out.Output), StringComparison.Ordinal);
+        Assert.False(File.Exists(tmp.Combine("Sales.json")));
+    }
+
+    [Fact]
     public void WildcardWorksForDeleteButNotDeploy()
     {
         var fake = new Fake();

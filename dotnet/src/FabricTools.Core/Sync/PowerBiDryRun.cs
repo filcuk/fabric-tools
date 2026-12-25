@@ -11,7 +11,7 @@ public static class PowerBiDryRun
     public static List<CheckResult> Run(PowerBiClient? client, PowerBiItemKind kind, SyncRequest req)
     {
         var results = new List<CheckResult>();
-        if (req.HasFiles)
+        if (req.HasFiles && req.Mode != CommandMode.Download)
         {
             var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var file in req.Items.Select(i => i.File).OfType<string>().Where(f => seenFiles.Add(Path.GetFullPath(f))))

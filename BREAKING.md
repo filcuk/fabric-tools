@@ -11,6 +11,7 @@
 - **Pack checks first**: `pack` validates every entry before the first kind starts; the Python CLI could stop on a bad entry with part of the pack already applied
 - **Pack created ids**: `pack deploy` writes new `itemId`s (and report `semanticModelId`s) back to the `.ftdep` after each kind, so a second deploy overwrites instead of creating duplicates
 - **Pack compare / dry-run**: now report every kind; the Python CLI stopped at the first kind with a difference or failure
+- **Download dry-run**: `download --dry-run` / `-d` with a local path (`--target` / `-t`, `--manifest` / `-m`) now says whether the path "will be created" or "will be overwritten"; the Python CLI failed when it did not exist yet
 - **Manifest move**: `manifest move` to another folder rewrites relative `file` / `remap` paths so they still point at the same files
 - **Manifest delete filter**: `manifest delete --filter` / `-f` is now an error; the Python CLI ignored it and deleted the file
 - **Inspect output**: `inspect` lists are no longer wrapped, so piped output keeps one item per line

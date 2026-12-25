@@ -485,6 +485,38 @@ public class SyncTests
     }
 
     [Fact]
+    public void DryRun_Download_TreatsLocalPathAsDestination()
+    {
+        using var tmp = new TempDir();
+        var fake = new Fake();
+        SyncRequest Download(string path, string? manifest = null) =>
+            Request(CommandMode.Download, [path], [$"{WS}:{Item}"], dryRun: true, manifest: manifest);
+
+        // A bare stem gets its extension, on screen and in the manifest.
+        var (created, output, _) = Run(fake, Download(tmp.Combine("new"), tmp.Combine("plan")));
+        Assert.Equal(ExitCodes.Ok, created);
+        Assert.Contains("new.ipynb (will be created)", output, StringComparison.Ordinal);
+        Assert.False(File.Exists(tmp.Combine("new.ipynb")));
+        var data = JsonNode.Parse(File.ReadAllText(tmp.Combine("plan.ftdep")))!;
+        Assert.Equal("new.ipynb", data["entries"]![0]!["file"]!.GetValue<string>());
+
+        var (loaded, loadedOut, _) = Run(fake, Request(CommandMode.Download, dryRun: true, manifest: tmp.Combine("plan")));
+        Assert.Equal(ExitCodes.Ok, loaded);
+        Assert.Contains("new.ipynb (will be created)", loadedOut, StringComparison.Ordinal);
+
+        // The old content is replaced, so it need not be a valid notebook.
+        var (existing, existingOut, _) = Run(fake, Download(tmp.Write("old.ipynb", "not json")));
+        Assert.Equal(ExitCodes.Ok, existing);
+        Assert.Contains("old.ipynb (will be overwritten)", existingOut, StringComparison.Ordinal);
+        Assert.Equal("not json", File.ReadAllText(tmp.Combine("old.ipynb")));
+
+        Directory.CreateDirectory(tmp.Combine("dir.ipynb"));
+        var (wrong, _, err) = Run(fake, Download(tmp.Combine("dir.ipynb")));
+        Assert.Equal(ExitCodes.User, wrong);
+        Assert.Contains("local fail", err, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DryRun_WithManifest_WritesFile()
     {
         using var tmp = new TempDir();

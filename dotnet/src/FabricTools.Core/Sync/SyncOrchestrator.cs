@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using FabricTools.Auth;
 using FabricTools.Clients;
 using FabricTools.Definitions;
+using FabricTools.Display;
 using FabricTools.Manifests;
 using FabricTools.Parsing;
 using FabricTools.Ui;
@@ -121,6 +122,10 @@ public sealed class KindSpec<TClient>
 /// <summary>Shared download / deploy / compare / delete (or dry-run) loop (mirrors <c>run_sync_command</c>).</summary>
 public static class SyncOrchestrator
 {
+    /// <summary>Download destinations written as one file; every other kind writes a folder.</summary>
+    private static readonly HashSet<string> SingleFileExtensions =
+        new(StringComparer.OrdinalIgnoreCase) { ".ipynb", ".json", ".pbix", ".rdl" };
+
     /// <summary>Run one sync command and return its exit code.</summary>
     public static int RunSyncCommand<TClient>(KindSpec<TClient> spec, SyncRequest req)
         where TClient : class, IServiceClient
@@ -311,7 +316,8 @@ public static class SyncOrchestrator
 
             using (ActivityStatus.Busy(ActivityStatus.StatusDetail(spec.StatusLabel, "checking")))
             {
-                results = spec.RunDryRun(client, req);
+                results = req.Mode == CommandMode.Download && req.HasFiles ? CheckDownloadPaths(spec, req, client!) : [];
+                results.AddRange(spec.RunDryRun(client, req));
             }
         }
         catch (SyncExitException)
@@ -358,6 +364,29 @@ public static class SyncOrchestrator
         }
 
         throw new SyncExitException(failed ? ExitCodes.User : ExitCodes.Ok);
+    }
+
+    /// <summary>
+    /// Dry-run lines for explicit download paths. They are destinations, so they need not exist or hold a valid
+    /// definition; only a file where a folder is needed (or the reverse) fails.
+    /// </summary>
+    private static List<CheckResult> CheckDownloadPaths<TClient>(KindSpec<TClient> spec, SyncRequest req, TClient client)
+        where TClient : class, IServiceClient
+    {
+        req.Items = spec.ResolveDownloadFiles(client, req.Items);
+        var results = new List<CheckResult>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in req.Items.Select(i => i.File).OfType<string>().Where(f => seen.Add(Path.GetFullPath(f))))
+        {
+            var label = DisplayFormat.FormatLocalPath(file);
+            var writesFile = SingleFileExtensions.Contains(Path.GetExtension(file));
+            var wrongType = writesFile ? Directory.Exists(file) : File.Exists(file);
+            results.Add(wrongType
+                ? new CheckResult(false, $"local fail: {label} — {(writesFile ? "a folder" : "a file")} with this name already exists")
+                : new CheckResult(true, $"local ok: {label} ({(ConfirmText.PathExists(file) ? "will be overwritten" : "will be created")})"));
+        }
+
+        return results;
     }
 
     private static void RunDownload<TClient>(KindSpec<TClient> spec, SyncRequest req, TClient client)

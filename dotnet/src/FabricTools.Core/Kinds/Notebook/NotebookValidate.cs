@@ -19,7 +19,7 @@ public static class NotebookValidate
     {
         var results = new List<CheckResult>();
 
-        if (hasFiles)
+        if (hasFiles && mode != CommandMode.Download)
         {
             var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in items)
