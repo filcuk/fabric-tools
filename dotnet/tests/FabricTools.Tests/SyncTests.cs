@@ -354,6 +354,19 @@ public class SyncTests
     }
 
     [Fact]
+    public void WriteManifest_KeepsExistingSemanticModelIdWhenRunHasNone()
+    {
+        using var tmp = new TempDir();
+        using var scope = new ConsoleScope();
+        var folder = tmp.Combine("Sales.Report");
+        var items = new List<WorkItem> { new(new Target(WS, Item), folder) };
+        Manifest.Save(tmp.Combine("out"), Manifest.FromWorkItems(items, ManifestKinds.Report, semanticModelIdOverrides: [Item2]));
+        SyncCommon.WriteManifestAfterSuccess(tmp.Combine("out"), items, null, compareResults: [], kind: ManifestKinds.Report);
+        Assert.Equal(Item2, Manifest.Load(tmp.Combine("out.ftdep")).Entries[0].SemanticModelId);
+        Assert.DoesNotContain("Wrote manifest:", scope.Out.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ResolveDeployNames_BroadcastsAndValidatesCount()
     {
         var items = new List<WorkItem> { new(new Target(WS), "a/ETL.ipynb"), new(new Target(WS2), null, new Target(WS, Item)) };

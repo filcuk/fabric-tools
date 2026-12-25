@@ -2,7 +2,7 @@
 
 ## .NET port (unreleased)
 
-- **Manifest rewrite**: `download -m` / `compare -m` now keep each entry's existing `displayName` (the Python CLI dropped it when rewriting the `.ftdep`)
+- **Manifest rewrite**: `download -m` / `compare -m` now keep each entry's existing `displayName` and `semanticModelId` (the Python CLI dropped both when rewriting the `.ftdep`)
 
 ## v0.6.0
 

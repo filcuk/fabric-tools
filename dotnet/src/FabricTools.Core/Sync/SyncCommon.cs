@@ -408,8 +408,8 @@ public static class SyncCommon
     /// <summary>
     /// Rewrite the <c>.ftdep</c> when <c>-m</c> is set and the operation or dry-run succeeded. Skips the write
     /// (and the "Wrote manifest" line) when content is unchanged; keeps pack/entry <c>remap</c> refs. When the run
-    /// resolved no display names (download / compare), each entry keeps its existing <c>displayName</c>
-    /// (deliberate divergence from Python, which dropped them; see BREAKING.md).
+    /// resolved no display names (download / compare), each entry keeps its existing <c>displayName</c>, and without new
+    /// <c>semanticModelId</c>s its existing one (deliberate divergence from Python, which dropped both; see BREAKING.md).
     /// </summary>
     public static void WriteManifestAfterSuccess(
         string? manifest,
@@ -438,8 +438,9 @@ public static class SyncCommon
             }
         }
 
-        var (packRemap, entryRemaps, entryNames) = RefsFromExistingManifest(manifest, items.Count);
+        var (packRemap, entryRemaps, entryNames, entryModelIds) = RefsFromExistingManifest(manifest, items.Count);
         var names = displayNames is not null ? [.. displayNames] : entryNames;
+        smOverrides ??= entryModelIds;
         string path;
         bool written;
         try
@@ -460,15 +461,16 @@ public static class SyncCommon
     }
 
     /// <summary>
-    /// Pack remap plus per-entry remap refs and display names of an existing <c>.ftdep</c> (entries only when counts align).
+    /// Pack remap plus per-entry remap refs, display names and <c>semanticModelId</c>s of an existing <c>.ftdep</c>
+    /// (entries only when counts align).
     /// </summary>
-    private static (string? PackRemap, List<string?>? EntryRemaps, List<string?>? EntryNames) RefsFromExistingManifest(
+    private static (string? PackRemap, List<string?>? EntryRemaps, List<string?>? EntryNames, List<string?>? EntryModelIds) RefsFromExistingManifest(
         string manifest, int entryCount)
     {
         var path = Manifest.ResolvePath(manifest);
         if (!File.Exists(path))
         {
-            return (null, null, null);
+            return (null, null, null, null);
         }
 
         DeploymentManifest loaded;
@@ -478,12 +480,15 @@ public static class SyncCommon
         }
         catch (ManifestException)
         {
-            return (null, null, null);
+            return (null, null, null, null);
         }
 
         return loaded.Entries.Count != entryCount
-            ? (loaded.Remap, null, null)
-            : (loaded.Remap, loaded.Entries.Select(e => e.Remap).ToList(), loaded.Entries.Select(e => e.DisplayName).ToList());
+            ? (loaded.Remap, null, null, null)
+            : (loaded.Remap,
+               loaded.Entries.Select(e => e.Remap).ToList(),
+               loaded.Entries.Select(e => e.DisplayName).ToList(),
+               loaded.Entries.Select(e => e.SemanticModelId).ToList());
     }
 
     /// <summary>Green line per success, Error panel per failure.</summary>

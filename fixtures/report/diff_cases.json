@@ -1,0 +1,48 @@
+{
+  "texts": [
+    {
+      "name": "pbir",
+      "definition": {
+        "format": "PBIR",
+        "parts": [
+          {
+            "path": "definition.pbir",
+            "payload": "77u/eyJ2ZXJzaW9uIjogIjQuMCIsICJkYXRhc2V0UmVmZXJlbmNlIjogeyJieUNvbm5lY3Rpb24iOiB7ImNvbm5lY3Rpb25TdHJpbmciOiAic2VtYW50aWNtb2RlbGlkPXgifX19",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": "definition/report.json",
+            "payload": "eyJ6IjogWzEsIDIuNV0sICJhIjogIsOpIn0=",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": "definition/pages/Page1/page.json",
+            "payload": "bm90IGpzb24NCg==",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": "StaticResources/RegisteredResources/logo.png",
+            "payload": "AAECAwQFBgc=",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": "StaticResources/SharedResources/theme.json",
+            "payload": "eyJiIjogMSwgImEiOiAyfQ==",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": "Definition/bad.txt",
+            "payload": "//4=",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": ".platform",
+            "payload": "eyJtZXRhZGF0YSI6IHsidHlwZSI6ICJSZXBvcnQifX0=",
+            "payloadType": "InlineBase64"
+          }
+        ]
+      },
+      "text": "=== .platform ===\n{\"metadata\": {\"type\": \"Report\"}}\n=== Definition/bad.txt ===\n<binary 2 bytes>\n=== StaticResources/RegisteredResources/logo.png ===\n<binary 8 bytes>\n=== StaticResources/SharedResources/theme.json ===\n{\n  \"a\": 2,\n  \"b\": 1\n}\n=== definition.pbir ===\n{\n  \"datasetReference\": {\n    \"byConnection\": {\n      \"connectionString\": \"semanticmodelid=x\"\n    }\n  },\n  \"version\": \"4.0\"\n}\n=== definition/pages/Page1/page.json ===\nnot json\n=== definition/report.json ===\n{\n  \"a\": \"é\",\n  \"z\": [\n    1,\n    2.5\n  ]\n}\n"
+    }
+  ]
+}

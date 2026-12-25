@@ -1377,6 +1377,38 @@ def semantic_model_diff_cases() -> list[dict[str, Any]]:
     ]
 
 
+def report_diff_cases() -> list[dict[str, Any]]:
+    """Report diff text: StaticResources / non-UTF-8 binaries, .pbir pretty-sorted."""
+    from fabric_tools.report.definition import definition_to_diff_text
+
+    def part(path: str, payload: bytes) -> dict[str, str]:
+        return {"path": path, "payload": _b64(payload), "payloadType": "InlineBase64"}
+
+    definition = {
+        "format": "PBIR",
+        "parts": [
+            part(
+                "definition.pbir",
+                b'\xef\xbb\xbf{"version": "4.0", "datasetReference": '
+                b'{"byConnection": {"connectionString": "semanticmodelid=x"}}}',
+            ),
+            part("definition/report.json", b'{"z": [1, 2.5], "a": "\xc3\xa9"}'),
+            part("definition/pages/Page1/page.json", b"not json\r\n"),
+            part("StaticResources/RegisteredResources/logo.png", bytes(range(8))),
+            part("StaticResources/SharedResources/theme.json", b'{"b": 1, "a": 2}'),
+            part("Definition/bad.txt", b"\xff\xfe"),
+            part(".platform", b'{"metadata": {"type": "Report"}}'),
+        ],
+    }
+    return [
+        {
+            "name": "pbir",
+            "definition": definition,
+            "text": definition_to_diff_text(definition),
+        }
+    ]
+
+
 def build_all() -> dict[str, str]:
     """Return fixture file path (relative to ``fixtures/``) → text (LF newlines)."""
     pack_text, inspect_line = manifest_fixture()
@@ -1399,6 +1431,7 @@ def build_all() -> dict[str, str]:
             {"texts": variable_library_diff_cases()}
         ),
         "org_app/diff_cases.json": _dump({"texts": org_app_diff_cases()}),
+        "report/diff_cases.json": _dump({"texts": report_diff_cases()}),
         "semantic_model/diff_cases.json": _dump({"texts": semantic_model_diff_cases()}),
         "endpoint/cases.json": _dump(
             {"workspaceId": ENDPOINT_WORKSPACE, "cases": endpoint_cases()}
