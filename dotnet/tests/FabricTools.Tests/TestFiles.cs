@@ -57,6 +57,9 @@ public static class Golden
     public static JsonObject Load(string relative) =>
         JsonNode.Parse(File.ReadAllText(PathOf(relative)))!.AsObject();
 
+    public static JsonArray LoadArray(string relative) =>
+        JsonNode.Parse(File.ReadAllText(PathOf(relative)))!.AsArray();
+
     public static List<string>? Strings(JsonNode? node) =>
         node is JsonArray arr ? [.. arr.Select(n => n!.GetValue<string>())] : null;
 }

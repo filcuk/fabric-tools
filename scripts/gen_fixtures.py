@@ -706,6 +706,392 @@ def endpoint_cases() -> list[dict[str, Any]]:
     return out
 
 
+def _opcodes(matcher: Any) -> list[list[Any]]:
+    return [list(op) for op in matcher.get_opcodes()]
+
+
+def difflib_cases() -> list[dict[str, Any]]:
+    """Seeded SequenceMatcher / unified_diff cases (char strings and line lists)."""
+    import difflib
+    import random
+
+    rng = random.Random(20261224)
+    out: list[dict[str, Any]] = []
+
+    def strings(n: int, alphabet: str) -> str:
+        return "".join(rng.choice(alphabet) for _ in range(n))
+
+    char_pairs = [("", ""), ("abc", ""), ("", "abc"), ("abc", "abc"), ("é𝄞x", "e𝄞x")]
+    for _ in range(40):
+        a = strings(rng.randint(0, 30), "abcd ")
+        b = list(a)
+        for _ in range(rng.randint(0, 6)):
+            pos = rng.randint(0, len(b))
+            op = rng.choice("ids")
+            if op == "i":
+                b.insert(pos, rng.choice("abcdxy"))
+            elif b and op == "d":
+                b.pop(min(pos, len(b) - 1))
+            elif b:
+                b[min(pos, len(b) - 1)] = rng.choice("xyz")
+        char_pairs.append((a, "".join(b)))
+    for a, b in char_pairs:
+        case: dict[str, Any] = {"kind": "chars", "a": a, "b": b}
+        for autojunk in (False, True):
+            m = difflib.SequenceMatcher(None, a, b, autojunk=autojunk)
+            case[f"autojunk{autojunk}"] = {
+                "opcodes": _opcodes(m),
+                "ratio": m.ratio(),
+                "quickRatio": m.quick_ratio(),
+                "realQuickRatio": m.real_quick_ratio(),
+            }
+        out.append(case)
+
+    vocab = [f"line {i}\n" for i in range(12)] + ["\n", "    pass\n", "}\n"]
+    line_pairs: list[tuple[list[str], list[str]]] = [
+        ([], []),
+        (["a\n"], []),
+        ([], ["a\n"]),
+        (["a\n", "b"], ["a\n", "c"]),
+        (["same\n"] * 5, ["same\n"] * 5),
+    ]
+    for size in (5, 20, 60, 210, 320):
+        for _ in range(4):
+            a = [rng.choice(vocab) for _ in range(size)]
+            b = list(a)
+            for _ in range(rng.randint(1, max(2, size // 8))):
+                pos = rng.randint(0, len(b))
+                op = rng.choice("ids")
+                if op == "i":
+                    b.insert(pos, rng.choice(vocab + ["new\n"]))
+                elif b and op == "d":
+                    b.pop(min(pos, len(b) - 1))
+                elif b:
+                    b[min(pos, len(b) - 1)] = "changed\n"
+            line_pairs.append((a, b))
+    for a, b in line_pairs:
+        m = difflib.SequenceMatcher(None, a, b)
+        out.append(
+            {
+                "kind": "lines",
+                "a": a,
+                "b": b,
+                "opcodes": _opcodes(m),
+                "ratio": m.ratio(),
+                "grouped1": [[list(op) for op in g] for g in m.get_grouped_opcodes(1)],
+                "unified": "".join(difflib.unified_diff(a, b, "remote/x", "local/x")),
+                "unifiedN1Bare": "\n".join(
+                    difflib.unified_diff(
+                        [x.rstrip("\n") for x in a],
+                        [x.rstrip("\n") for x in b],
+                        lineterm="",
+                        n=1,
+                    )
+                ),
+            }
+        )
+    return out
+
+
+def _cell(cell_type: str, source: Any, **extra: Any) -> dict[str, Any]:
+    cell: dict[str, Any] = {"cell_type": cell_type, "metadata": {}, "source": source}
+    if cell_type == "code":
+        cell.setdefault("execution_count", None)
+        cell["outputs"] = []
+    cell.update(extra)
+    return cell
+
+
+def _nb(cells: list[dict[str, Any]], minor: int = 5, **meta: Any) -> dict[str, Any]:
+    for i, cell in enumerate(cells):
+        cell.setdefault("id", f"c{i:07d}")
+    return {
+        "cells": cells,
+        "metadata": {"language_info": {"name": "python"}, **meta},
+        "nbformat": 4,
+        "nbformat_minor": minor,
+    }
+
+
+PNG_A = base64.b64encode(bytes(range(120))).decode()
+PNG_B = base64.b64encode(bytes(range(1, 121))).decode()
+
+
+def _stream(text: Any, name: str = "stdout") -> dict[str, Any]:
+    return {"output_type": "stream", "name": name, "text": text}
+
+
+def _result(
+    data: dict[str, Any], count: int | None = 1, **extra: Any
+) -> dict[str, Any]:
+    return {
+        "output_type": "execute_result",
+        "execution_count": count,
+        "data": data,
+        "metadata": extra.pop("metadata", {}),
+        **extra,
+    }
+
+
+def _error(tb: list[str], evalue: str = "boom") -> dict[str, Any]:
+    return {
+        "output_type": "error",
+        "ename": "ValueError",
+        "evalue": evalue,
+        "traceback": tb,
+    }
+
+
+def _code(
+    source: Any,
+    outputs: list[dict[str, Any]] | None = None,
+    count: int | None = 1,
+    **extra: Any,
+) -> dict[str, Any]:
+    return _cell("code", source, execution_count=count, outputs=outputs or [], **extra)
+
+
+def _md(source: Any, **extra: Any) -> dict[str, Any]:
+    return _cell("markdown", source, **extra)
+
+
+def notebook_diff_inputs() -> list[dict[str, Any]]:
+    import copy
+    import random
+
+    base = [
+        _md(["# Title\n", "Some text"]),
+        _code(["import os\n", "x = 1\n", "print(x)"], [_stream(["1\n"])], 1),
+        _code(
+            "df = load()\ndf.head()",
+            [
+                _result(
+                    {"text/plain": ["   a  b\n", "0  1  2"], "text/html": ["<table/>"]},
+                    2,
+                )
+            ],
+            2,
+        ),
+        _code(
+            "plot()",
+            [
+                {
+                    "output_type": "display_data",
+                    "data": {"image/png": PNG_A, "text/plain": ["<Figure>"]},
+                    "metadata": {},
+                }
+            ],
+            3,
+        ),
+        _code(
+            "raise ValueError()",
+            [_error(["Traceback", "  File x", "ValueError: boom"])],
+            4,
+        ),
+    ]
+
+    def variant(fn: Any) -> list[dict[str, Any]]:
+        cells = copy.deepcopy(base)
+        fn(cells)
+        return cells
+
+    cases: list[tuple[str, list[dict[str, Any]], list[dict[str, Any]], bool]] = []
+
+    def add(name: str, fn: Any, ignore: bool = False) -> None:
+        cases.append((name, copy.deepcopy(base), variant(fn), ignore))
+
+    add("identical", lambda c: None)
+    add(
+        "source single line",
+        lambda c: c[2].__setitem__("source", "df = load()\ndf.tail()"),
+    )
+    add("source one-liner", lambda c: c[3].__setitem__("source", "plot(1)"))
+    add(
+        "source multiline",
+        lambda c: c[1].__setitem__(
+            "source", ["import os\n", "import sys\n", "x = 2\n", "print(x)"]
+        ),
+    )
+    add(
+        "markdown edit",
+        lambda c: c[0].__setitem__("source", ["# Title 2\n", "Some text"]),
+    )
+    add("cell inserted", lambda c: c.insert(2, _code("y = 3", [], None)))
+    add("cell deleted", lambda c: c.pop(1))
+    add("two cells deleted", lambda c: (c.pop(1), c.pop(1)))
+    add("cell moved", lambda c: c.insert(0, c.pop(4)))
+    add(
+        "cell type changed",
+        lambda c: c.__setitem__(0, _code(["# Title\n", "Some text"], [], None)),
+    )
+    add("execution count only", lambda c: c[1].__setitem__("execution_count", 42))
+    add("cell metadata only", lambda c: c[1]["metadata"].__setitem__("tags", ["x"]))
+    add("stream text", lambda c: c[1]["outputs"][0].__setitem__("text", ["2\n"]))
+    add(
+        "stream text ignored",
+        lambda c: c[1]["outputs"][0].__setitem__("text", ["2\n"]),
+        True,
+    )
+    add("stream added", lambda c: c[1]["outputs"].append(_stream("warn\n", "stderr")))
+    add("outputs cleared", lambda c: c[2].__setitem__("outputs", []))
+    add(
+        "result text/plain",
+        lambda c: c[2]["outputs"][0]["data"].__setitem__(
+            "text/plain", ["   a  b\n", "0  9  2"]
+        ),
+    )
+    add("result count", lambda c: c[2]["outputs"][0].__setitem__("execution_count", 7))
+    add(
+        "result metadata",
+        lambda c: c[2]["outputs"][0].__setitem__("metadata", {"isolated": True}),
+    )
+    add(
+        "result json mime",
+        lambda c: c[2]["outputs"][0]["data"].__setitem__(
+            "application/json", {"a": [1, 2], "b": None}
+        ),
+    )
+    add(
+        "image changed",
+        lambda c: c[3]["outputs"][0]["data"].__setitem__("image/png", PNG_B),
+    )
+    add("image mime removed", lambda c: c[3]["outputs"][0]["data"].pop("image/png"))
+    add(
+        "traceback changed",
+        lambda c: c[4]["outputs"][0].__setitem__(
+            "traceback", ["Traceback", "  File y", "ValueError: boom"]
+        ),
+    )
+    add("error value", lambda c: c[4]["outputs"][0].__setitem__("evalue", "bang"))
+    add("nbformat minor", lambda c: None)
+    cases[-1] = (cases[-1][0], cases[-1][1], cases[-1][2], False)
+    add("unicode", lambda c: c[0].__setitem__("source", ["# Tïtle 𝄞\n", "Some text"]))
+    add("crlf source", lambda c: c[2].__setitem__("source", "df = load()\r\ndf.head()"))
+    add(
+        "attachments",
+        lambda c: c[0].__setitem__("attachments", {"a.png": {"image/png": PNG_A}}),
+    )
+    add(
+        "long list output",
+        lambda c: c[4]["outputs"][0].__setitem__(
+            "traceback", [f"frame {i} with a fairly long description" for i in range(6)]
+        ),
+    )
+
+    out: list[dict[str, Any]] = []
+    for name, left, right, ignore in cases:
+        right_nb = _nb(right, minor=4 if name == "nbformat minor" else 5)
+        out.append(
+            {
+                "name": name,
+                "ignoreOutputs": ignore,
+                "left": _nb(left),
+                "right": right_nb,
+            }
+        )
+
+    rng = random.Random(4242)
+    pool = [copy.deepcopy(c) for c in base] + [
+        _md("Notes"),
+        _code("a = 1", [], 5),
+        _code("for i in range(3):\n    print(i)", [_stream("0\n1\n2\n")], 6),
+        _md(["## Section\n", "\n", "More words here, enough to compare."]),
+    ]
+    sources = [
+        "x = 1",
+        "x = 2\ny = 3",
+        "print('hello world')",
+        "# heading",
+        "",
+        "def f():\n    return 1\n",
+    ]
+    for k in range(30):
+        left = [copy.deepcopy(rng.choice(pool)) for _ in range(rng.randint(0, 6))]
+        right = copy.deepcopy(left)
+        for _ in range(rng.randint(1, 4)):
+            op = rng.choice(["ins", "del", "src", "out", "swap", "type"])
+            if op == "ins" or not right:
+                right.insert(
+                    rng.randint(0, len(right)), copy.deepcopy(rng.choice(pool))
+                )
+            elif op == "del":
+                right.pop(rng.randrange(len(right)))
+            elif op == "src":
+                right[rng.randrange(len(right))]["source"] = rng.choice(sources)
+            elif op == "out":
+                cell = right[rng.randrange(len(right))]
+                if cell["cell_type"] == "code":
+                    cell["outputs"] = [_stream(rng.choice(["a\n", "b\n", "a\nb\n"]))]
+            elif op == "swap" and len(right) > 1:
+                i, j = rng.sample(range(len(right)), 2)
+                right[i], right[j] = right[j], right[i]
+            elif op == "type":
+                i = rng.randrange(len(right))
+                src = right[i]["source"]
+                right[i] = _md(src) if right[i]["cell_type"] == "code" else _code(src)
+        for cells in (left, right):
+            for c in cells:
+                c.pop("id", None)
+        out.append(
+            {
+                "name": f"fuzz {k}",
+                "ignoreOutputs": k % 5 == 0,
+                "left": _nb(left),
+                "right": _nb(right),
+            }
+        )
+    return out
+
+
+def notebook_diff_cases() -> list[dict[str, Any]]:
+    """Expected nbdime output (built-in difflib renderer, colours on)."""
+    from io import StringIO
+
+    import nbdime.prettyprint as nbpp
+    from nbdime.diffing.notebooks import diff_notebooks, set_notebook_diff_targets
+
+    from fabric_tools.notebook.compare import _load_notebook_for_diff
+
+    real_which = nbpp.which
+    nbpp.which = lambda _name: None  # force diff_render_with_difflib
+    try:
+        out = []
+        with tempfile.TemporaryDirectory() as tmp:
+            for case in notebook_diff_inputs():
+                left = Path(tmp) / "left.ipynb"
+                right = Path(tmp) / "right.ipynb"
+                left.write_text(json.dumps(case["left"]), encoding="utf-8")
+                right.write_text(json.dumps(case["right"]), encoding="utf-8")
+                set_notebook_diff_targets(
+                    sources=True,
+                    outputs=not case["ignoreOutputs"],
+                    attachments=False,
+                    metadata=False,
+                    identifier=False,
+                    details=False,
+                )
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    nb_left = _load_notebook_for_diff(left)
+                    nb_right = _load_notebook_for_diff(right)
+                diff = diff_notebooks(nb_left, nb_right)
+                buffer = StringIO()
+                if diff:
+                    nbpp.pretty_print_notebook_diff(
+                        "remote:remote.ipynb",
+                        "local:nb.ipynb",
+                        nb_left,
+                        diff,
+                        nbpp.PrettyPrintConfig(out=buffer),
+                    )
+                out.append(
+                    {**case, "identical": not diff, "diffText": buffer.getvalue()}
+                )
+        return out
+    finally:
+        nbpp.which = real_which
+
+
 def build_all() -> dict[str, str]:
     """Return fixture file path (relative to ``fixtures/``) → text (LF newlines)."""
     pack_text, inspect_line = manifest_fixture()
@@ -718,6 +1104,8 @@ def build_all() -> dict[str, str]:
         "notebook/cases.json": _dump(
             {"remote": DEPENDENCY_REMOTE, "cases": notebook_cases()}
         ),
+        "difflib/cases.json": _dump(difflib_cases()),
+        "notebook/diff_cases.json": _dump(notebook_diff_cases()),
         "endpoint/cases.json": _dump(
             {"workspaceId": ENDPOINT_WORKSPACE, "cases": endpoint_cases()}
         ),

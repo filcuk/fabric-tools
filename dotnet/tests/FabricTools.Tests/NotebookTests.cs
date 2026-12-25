@@ -490,4 +490,77 @@ public class NotebookTests
         Assert.Equal("1.2345678901234567e+20", PyJson.FloatRepr(1.2345678901234567e20));
         Assert.Equal("Infinity", PyJson.FloatRepr(double.PositiveInfinity));
     }
+    [Fact]
+    public void Compare_LocalIpynbIdenticalAndChanged()
+    {
+        using var tmp = new TempDir();
+        var fake = new FakeFabric(new JsonArray(Cell("print(1)\n")));
+        var same = tmp.Write("same.ipynb", Nb(new JsonArray(Cell("print(1)\n"))).ToJsonString());
+        var changed = tmp.Write("changed.ipynb", Nb(new JsonArray(Cell("print(2)\n"))).ToJsonString());
+
+        var identical = NotebookCompare.CompareNotebook(fake.Client, new WorkItem(new Target(WS, TargetItem), same));
+        Assert.True(identical.Ok && identical.Identical);
+        Assert.Equal(string.Empty, identical.DiffText);
+        Assert.Equal($"remote Origin NB in WS (1111111)  vs  local `{same}`", identical.Header);
+        Assert.Equal("same.ipynb", identical.LocalName);
+
+        var different = NotebookCompare.CompareNotebook(fake.Client, new WorkItem(new Target(WS, TargetItem), changed));
+        Assert.True(different.Ok && !different.Identical);
+        Assert.StartsWith($"nbdiff remote:remote.ipynb local:{changed}\n", different.DiffText, StringComparison.Ordinal);
+        Assert.Contains("modified /cells/0/source:", different.DiffText, StringComparison.Ordinal);
+        Assert.Equal($"{WS}:{TargetItem}", different.TargetRef);
+    }
+
+    [Fact]
+    public void Compare_IgnoreOutputsHidesOutputChanges()
+    {
+        using var tmp = new TempDir();
+        var fake = new FakeFabric(new JsonArray(Cell("x = 1\n", new JsonArray(new JsonObject { ["output_type"] = "stream", ["name"] = "stdout", ["text"] = "1\n" }))));
+        var local = tmp.Write("nb.ipynb", Nb(new JsonArray(Cell("x = 1\n", new JsonArray(new JsonObject { ["output_type"] = "stream", ["name"] = "stdout", ["text"] = "2\n" })))).ToJsonString());
+        var item = new WorkItem(new Target(WS, TargetItem), local);
+        Assert.False(NotebookCompare.CompareNotebook(fake.Client, item).Identical);
+        Assert.True(NotebookCompare.CompareNotebook(fake.Client, item, ignoreOutputs: true).Identical);
+    }
+
+    [Fact]
+    public void Compare_OriginToTargetUsesTargetAsLeft()
+    {
+        var fake = new FakeFabric(definitionsByItem: new()
+        {
+            [OriginItem] = Nb(new JsonArray(Cell("a = 2\n"))),
+            [TargetItem] = Nb(new JsonArray(Cell("a = 1\n"))),
+        });
+        var result = NotebookCompare.CompareNotebook(fake.Client, new WorkItem(new Target(WS, TargetItem), null, new Target(WS2, OriginItem)));
+        Assert.True(result.Ok && !result.Identical);
+        Assert.StartsWith($"nbdiff target:{WS}:{TargetItem} origin:{WS2}:{OriginItem}\n", result.DiffText, StringComparison.Ordinal);
+        Assert.Contains("\u001b[31m-  a = 1", result.DiffText, StringComparison.Ordinal);
+        Assert.Contains("\u001b[32m+  a = 2", result.DiffText, StringComparison.Ordinal);
+        Assert.StartsWith("origin Origin NB in WS (4444444)  vs  target Origin NB in WS (1111111)", result.Header, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compare_ValidatesWorkItem()
+    {
+        var fake = new FakeFabric();
+        Assert.Equal("compare requires workspace:artifact target", NotebookCompare.CompareNotebook(fake.Client, new WorkItem(new Target(WS), "x.ipynb")).Error);
+        Assert.Equal("compare requires a local path or remote --origin", NotebookCompare.CompareNotebook(fake.Client, new WorkItem(new Target(WS, TargetItem), null)).Error);
+        Assert.Equal(
+            "compare cannot mix a local path and a remote --origin",
+            NotebookCompare.CompareNotebook(fake.Client, new WorkItem(new Target(WS, TargetItem), "x.ipynb", new Target(WS, OriginItem))).Error);
+        Assert.Empty(fake.Http.Requests);
+    }
+
+    [Fact]
+    public void Compare_FabricGitTextDiff()
+    {
+        using var tmp = new TempDir();
+        tmp.Write("remote.Notebook/notebook-content.py", "x=1\r\n");
+        tmp.Write("local.Notebook/notebook-content.py", "\uFEFFx=2\n");
+        tmp.Write("remote.Notebook/.platform", "{}");
+        var result = NotebookCompare.DiffFabricGit("hdr", tmp.Combine("remote.Notebook"), tmp.Combine("local.Notebook"), "-", "-", "-");
+        Assert.True(result.Ok && !result.Identical);
+        Assert.Equal(
+            "--- remote/notebook-content.py\n+++ local/notebook-content.py\n@@ -1 +1 @@\n-x=1\n+x=2\n\n--- remote/.platform\n+++ local/.platform (missing)\n",
+            result.DiffText);
+    }
 }
