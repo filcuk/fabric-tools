@@ -1,0 +1,47 @@
+{
+  "texts": [
+    {
+      "name": "known parts",
+      "definition": {
+        "parts": [
+          {
+            "path": "variables.json",
+            "payload": "eyJ2YXJpYWJsZXMiOiBbeyJuYW1lIjogImIifSwgeyJuYW1lIjogImEifV19",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": ".\\settings.json",
+            "payload": "77u/eyJ2YWx1ZVNldHNPcmRlciI6IFsiVGVzdCIsICJQcm9kIl19",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": ".platform",
+            "payload": "eyJjb25maWciOiB7ImxvZ2ljYWxJZCI6ICJ4In19",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": "valueSet\\Prod.json",
+            "payload": "eyJuYW1lIjogIlByb2QiLCAiw6kiOiAxfQ==",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": "valueSets/test.JSON",
+            "payload": "eyJuYW1lIjogInRlc3QifQ==",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": "valueSets/nested/x.json",
+            "payload": "e30=",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": "notes.txt",
+            "payload": "aWdub3JlZA==",
+            "payloadType": "InlineBase64"
+          }
+        ]
+      },
+      "text": "--- settings.json\n{\n  \"valueSetsOrder\": [\n    \"Test\",\n    \"Prod\"\n  ]\n}\n--- valueSets/Prod.json\n{\n  \"name\": \"Prod\",\n  \"é\": 1\n}\n--- valueSets/test.JSON\n{\n  \"name\": \"test\"\n}\n--- variables.json\n{\n  \"variables\": [\n    {\n      \"name\": \"b\"\n    },\n    {\n      \"name\": \"a\"\n    }\n  ]\n}\n"
+    }
+  ]
+}

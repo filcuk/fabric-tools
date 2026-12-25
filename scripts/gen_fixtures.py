@@ -1285,6 +1285,42 @@ def environment_diff_cases() -> list[dict[str, Any]]:
     ]
 
 
+def variable_library_diff_cases() -> list[dict[str, Any]]:
+    """Variable Library diff text: legacy valueSet/ normalized, unknown parts dropped."""
+    from fabric_tools.variable_library.definition import definition_to_diff_text
+
+    def part(path: str, payload: bytes) -> dict[str, str]:
+        return {"path": path, "payload": _b64(payload), "payloadType": "InlineBase64"}
+
+    parts_sets = [
+        (
+            "known parts",
+            [
+                part(
+                    "variables.json", b'{"variables": [{"name": "b"}, {"name": "a"}]}'
+                ),
+                part(
+                    ".\\settings.json",
+                    b'\xef\xbb\xbf{"valueSetsOrder": ["Test", "Prod"]}',
+                ),
+                part(".platform", b'{"config": {"logicalId": "x"}}'),
+                part("valueSet\\Prod.json", b'{"name": "Prod", "\xc3\xa9": 1}'),
+                part("valueSets/test.JSON", b'{"name": "test"}'),
+                part("valueSets/nested/x.json", b"{}"),
+                part("notes.txt", b"ignored"),
+            ],
+        ),
+    ]
+    return [
+        {
+            "name": name,
+            "definition": {"parts": parts},
+            "text": definition_to_diff_text({"parts": parts}),
+        }
+        for name, parts in parts_sets
+    ]
+
+
 def build_all() -> dict[str, str]:
     """Return fixture file path (relative to ``fixtures/``) → text (LF newlines)."""
     pack_text, inspect_line = manifest_fixture()
@@ -1303,6 +1339,9 @@ def build_all() -> dict[str, str]:
         "pipeline/diff_cases.json": _dump({"texts": pipeline_diff_cases()}),
         "udf/diff_cases.json": _dump({"texts": udf_diff_cases()}),
         "environment/diff_cases.json": _dump({"texts": environment_diff_cases()}),
+        "variable_library/diff_cases.json": _dump(
+            {"texts": variable_library_diff_cases()}
+        ),
         "endpoint/cases.json": _dump(
             {"workspaceId": ENDPOINT_WORKSPACE, "cases": endpoint_cases()}
         ),
