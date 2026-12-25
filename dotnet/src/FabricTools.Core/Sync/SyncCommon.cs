@@ -407,7 +407,9 @@ public static class SyncCommon
 
     /// <summary>
     /// Rewrite the <c>.ftdep</c> when <c>-m</c> is set and the operation or dry-run succeeded. Skips the write
-    /// (and the "Wrote manifest" line) when content is unchanged; keeps pack/entry <c>remap</c> refs.
+    /// (and the "Wrote manifest" line) when content is unchanged; keeps pack/entry <c>remap</c> refs. When the run
+    /// resolved no display names (download / compare), each entry keeps its existing <c>displayName</c>
+    /// (deliberate divergence from Python, which dropped them; see BREAKING.md).
     /// </summary>
     public static void WriteManifestAfterSuccess(
         string? manifest,
@@ -436,12 +438,13 @@ public static class SyncCommon
             }
         }
 
-        var (packRemap, entryRemaps) = RemapPathsFromExistingManifest(manifest, items.Count);
+        var (packRemap, entryRemaps, entryNames) = RefsFromExistingManifest(manifest, items.Count);
+        var names = displayNames is not null ? [.. displayNames] : entryNames;
         string path;
         bool written;
         try
         {
-            var built = Manifest.FromWorkItems(items, kind, displayNames, overrides, smOverrides, packRemap, entryRemaps);
+            var built = Manifest.FromWorkItems(items, kind, names, overrides, smOverrides, packRemap, entryRemaps);
             (path, written) = Manifest.Save(manifest, built);
         }
         catch (ManifestException exc)
@@ -456,13 +459,16 @@ public static class SyncCommon
         }
     }
 
-    /// <summary>Pack and per-entry remap refs of an existing <c>.ftdep</c> (entries only when counts align).</summary>
-    private static (string? PackRemap, List<string?>? EntryRemaps) RemapPathsFromExistingManifest(string manifest, int entryCount)
+    /// <summary>
+    /// Pack remap plus per-entry remap refs and display names of an existing <c>.ftdep</c> (entries only when counts align).
+    /// </summary>
+    private static (string? PackRemap, List<string?>? EntryRemaps, List<string?>? EntryNames) RefsFromExistingManifest(
+        string manifest, int entryCount)
     {
         var path = Manifest.ResolvePath(manifest);
         if (!File.Exists(path))
         {
-            return (null, null);
+            return (null, null, null);
         }
 
         DeploymentManifest loaded;
@@ -472,12 +478,12 @@ public static class SyncCommon
         }
         catch (ManifestException)
         {
-            return (null, null);
+            return (null, null, null);
         }
 
         return loaded.Entries.Count != entryCount
-            ? (loaded.Remap, null)
-            : (loaded.Remap, loaded.Entries.Select(e => e.Remap).ToList());
+            ? (loaded.Remap, null, null)
+            : (loaded.Remap, loaded.Entries.Select(e => e.Remap).ToList(), loaded.Entries.Select(e => e.DisplayName).ToList());
     }
 
     /// <summary>Green line per success, Error panel per failure.</summary>

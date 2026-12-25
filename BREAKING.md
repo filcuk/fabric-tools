@@ -1,5 +1,9 @@
 # BREAKING.md
 
+## .NET port (unreleased)
+
+- **Manifest rewrite**: `download -m` / `compare -m` now keep each entry's existing `displayName` (the Python CLI dropped it when rewriting the `.ftdep`)
+
 ## v0.6.0
 
 - **Item id/path**: `--origin / -o`, `--target / -t` are polymorphic flags replacing `--remote / -r`, `--file / -f`

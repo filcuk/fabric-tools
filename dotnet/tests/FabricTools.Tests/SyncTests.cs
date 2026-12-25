@@ -341,6 +341,19 @@ public class SyncTests
     }
 
     [Fact]
+    public void WriteManifest_KeepsExistingDisplayNamesWhenRunHasNone()
+    {
+        using var tmp = new TempDir();
+        using var scope = new ConsoleScope();
+        var nb = tmp.Write("a.ipynb", "{}");
+        var items = new List<WorkItem> { new(new Target(WS, Item), nb) };
+        Manifest.Save(tmp.Combine("out"), Manifest.FromWorkItems(items, displayNames: ["A"]));
+        SyncCommon.WriteManifestAfterSuccess(tmp.Combine("out"), items, null, compareResults: []);
+        Assert.Equal("A", Manifest.Load(tmp.Combine("out.ftdep")).Entries[0].DisplayName);
+        Assert.DoesNotContain("Wrote manifest:", scope.Out.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ResolveDeployNames_BroadcastsAndValidatesCount()
     {
         var items = new List<WorkItem> { new(new Target(WS), "a/ETL.ipynb"), new(new Target(WS2), null, new Target(WS, Item)) };
