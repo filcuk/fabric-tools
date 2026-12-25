@@ -3,7 +3,6 @@ using FabricTools.Definitions;
 using FabricTools.Display;
 using FabricTools.Manifests;
 using FabricTools.Parsing;
-using FabricTools.Sync.Kinds;
 using FabricTools.Ui;
 
 namespace FabricTools.Sync;
@@ -67,6 +66,7 @@ public static class PackRunner
 
         var saved = pack;
         var failed = false;
+        var options = new KindOptions(req.Publish, req.IncludeSchedules, req.Independent);
         foreach (var (kind, entries) in groups)
         {
             Echo.Line($"pack {req.Mode.ToWord()}: {kind} ({entries.Count} entr{(entries.Count == 1 ? "y" : "ies")})", Palette.Ok);
@@ -87,7 +87,7 @@ public static class PackRunner
                     }
                 },
             };
-            if (RunKind(kind, sync, req, makeClient, makePowerBi) == ExitCodes.Ok)
+            if (KindRunners.Run(kind, sync, options, makeClient, makePowerBi) == ExitCodes.Ok)
             {
                 continue;
             }
@@ -102,22 +102,6 @@ public static class PackRunner
 
         return failed ? ExitCodes.User : ExitCodes.Ok;
     }
-
-    private static int RunKind(string kind, SyncRequest sync, PackRequest req, Func<FabricClient>? fabric, Func<PowerBiClient>? powerBi) => kind switch
-    {
-        ManifestKinds.Notebook => NotebookSync.RunNotebookCommand(sync, makeClient: fabric),
-        ManifestKinds.Dataflow => DataflowSync.RunDataflowCommand(sync, req.Publish, fabric),
-        ManifestKinds.DataflowGen1 => DataflowGen1Sync.RunDataflowGen1Command(sync, powerBi),
-        ManifestKinds.Environment => EnvironmentSync.RunEnvironmentCommand(sync, fabric),
-        ManifestKinds.OrgApp => OrgAppSync.RunOrgAppCommand(sync, fabric),
-        ManifestKinds.VariableLibrary => VariableLibrarySync.RunVariableLibraryCommand(sync, fabric),
-        ManifestKinds.Pipeline => PipelineSync.RunPipelineCommand(sync, req.IncludeSchedules, fabric),
-        ManifestKinds.Udf => UdfSync.RunUdfCommand(sync, fabric),
-        ManifestKinds.SemanticModel => SemanticModelSync.RunSemanticModelCommand(sync, makeClient: fabric, makePowerBi: powerBi),
-        ManifestKinds.Report => ReportSync.RunReportCommand(sync, req.Independent, fabric, powerBi),
-        ManifestKinds.PaginatedReport => PaginatedReportSync.RunPaginatedReportCommand(sync, powerBi),
-        _ => throw new ManifestException($"unsupported pack entry kind '{kind}'"),
-    };
 
     private static void ValidateFlags(PackRequest req)
     {

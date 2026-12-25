@@ -5,6 +5,7 @@ using System.CommandLine.Parsing;
 using FabricTools.Cli.Commands;
 using FabricTools.Cli.Help;
 using FabricTools.Clients;
+using FabricTools.Platform;
 using FabricTools.Setup;
 using FabricTools.Ui;
 using Spectre.Console;
@@ -17,6 +18,8 @@ public static class CliApp
     public const string ProgramName = "fabric-tools";
     public const string Subtitle = "CLI for working with Microsoft Fabric artifacts.";
 
+    private const string InteractiveOption = "--interactive";
+
     /// <summary>Click's exit code for usage errors and bare command groups.</summary>
     public const int UsageErrorCode = 2;
 
@@ -26,7 +29,28 @@ public static class CliApp
     /// <summary>Top-level commands that never call Fabric / Power BI; an invalid endpoint override must not stop them.</summary>
     private static readonly HashSet<string> LocalOnlyCommands = new(StringComparer.Ordinal) { "env", "setup", "manifest" };
 
-    public static int Run(string[] args) => Invoke(args, Console.Out, Console.Error, updates: new BackgroundUpdateCheck());
+    public static int Run(string[] args)
+    {
+        ConsoleWindow.UseUnicodeOutput();
+        var doubleClicked = (args.Length == 0 || args is ["--interactive" or "-i"]) && ConsoleWindow.OpenedByDoubleClick();
+        if (doubleClicked && args.Length == 0)
+        {
+            Echo.Line("Opened without arguments (double-click or empty launch).\nStarting interactive mode.\n");
+            args = ["--interactive"];
+        }
+
+        try
+        {
+            return Invoke(args, Console.Out, Console.Error, updates: new BackgroundUpdateCheck());
+        }
+        finally
+        {
+            if (doubleClicked)
+            {
+                ConsoleWindow.PauseBeforeClose();
+            }
+        }
+    }
 
     /// <summary>
     /// Parse and invoke with explicit writers (tests pass <see cref="StringWriter"/>s). <paramref name="updates"/> adds the
@@ -43,7 +67,9 @@ public static class CliApp
         }
 
         // Like the Typer root callback: fail fast (user error, before any request) on an invalid override.
-        if (TopLevelCommand(parse) is { } top && !LocalOnlyCommands.Contains(top.Name))
+        var top = TopLevelCommand(parse);
+        var interactive = parse.GetValue<bool>(InteractiveOption);
+        if (interactive ? parse.Action is not (ThemedHelpAction or PrintVersionAction) : top is not null && !LocalOnlyCommands.Contains(top.Name))
         {
             try
             {
@@ -57,11 +83,17 @@ public static class CliApp
             }
         }
 
+        if (interactive && top is not null && parse.Action is not (ThemedHelpAction or PrintVersionAction))
+        {
+            ConsoleFor(error).Write(Panels.Build(
+                "Do not combine --interactive with a subcommand. Use: fabric-tools --interactive", Palette.Error, "Error", "Operation failed."));
+            return ExitCodes.User;
+        }
+
         // Setup commands report on updates themselves, and must not recreate a folder that was just uninstalled.
         var notify = updates is not null
             && parse.Action is not (ThemedHelpAction or PrintVersionAction)
-            && parse.CommandResult.Command.Subcommands.Count == 0
-            && TopLevelCommand(parse) is { Name: not "setup" };
+            && (interactive || (parse.CommandResult.Command.Subcommands.Count == 0 && top is { Name: not "setup" }));
         if (notify)
         {
             updates!.Start();
@@ -117,6 +149,8 @@ public static class CliApp
             Action = new PrintVersionAction(),
         });
 
+        root.Options.Add(new Option<bool>(InteractiveOption, "-i") { Description = "Guided prompts to build and run a request." });
+
         // Help lists commands in registration order; keep Python's _BannerGroup._COMMAND_ORDER (setup, manifest, env,
         // pack, inspect, dataflow-gen1, dataflow, environment, notebook, org-app, paginated-report, pipeline, report,
         // semantic-model, udf, variable-library).
@@ -138,8 +172,8 @@ public static class CliApp
         root.Subcommands.Add(VariableLibraryCommand.Build());
         root.Subcommands.Add(DebugCommand.Build());
 
-        // Bare `fabric-tools` lists commands (exit 0); the double-click wizard arrives with interactive mode.
-        root.SetAction(parse => ShowHelp(parse, ExitCodes.Ok));
+        // Bare `fabric-tools` lists commands (exit 0).
+        root.SetAction(parse => parse.GetValue<bool>(InteractiveOption) ? InteractiveMode.Run() : ShowHelp(parse, ExitCodes.Ok));
         return root;
     }
 

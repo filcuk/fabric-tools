@@ -19,6 +19,7 @@
 - **Setup clean / status cache**: only cover files unpacked by Python versions. The stored update check no longer counts as cache and is kept by `setup clean`
 - **Setup update**: the background install writes `update\install.log` under `%LOCALAPPDATA%\fabric-tools`
 - **Update notice**: no longer shown for the rest of the day after you have updated, nor after `setup` commands
+- **Interactive**: the summary now comes after all questions and lists every option; saving a manifest asks before replacing an existing one; without a terminal, `--interactive` / `-i` stops with an error. A bare `fabric-tools` with redirected input or output always prints help
 - **Removed**: `FABRIC_TOOLS_XMLA_SCRIPT` (also gone from `env list` / `set` / `unset`) and the hidden `debug xmla-roles` commands
 
 ## v0.6.0
