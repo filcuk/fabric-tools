@@ -1,15 +1,17 @@
 using FabricTools.Clients;
 using FabricTools.Compat;
 using FabricTools.Parsing;
-using FabricTools.Sync;
 using FabricTools.Ui;
 
-namespace FabricTools.Kinds.PaginatedReport;
+namespace FabricTools.Sync;
 
-/// <summary>Diff a remote paginated report against a local <c>.rdl</c> or another remote (mirrors <c>paginated_report/compare.py</c>).</summary>
-public static class PaginatedReportCompare
+/// <summary>
+/// Diff a remote Power BI item against a local file or another remote (mirrors the <c>paginated_report</c> and
+/// <c>dataflow_gen1</c> compare modules, whose headers and status lines differ from the Fabric kinds).
+/// </summary>
+public static class PowerBiCompare
 {
-    public static List<CompareResult> RunCompareBatch(PowerBiClient client, IReadOnlyList<WorkItem> items)
+    public static List<CompareResult> RunBatch(PowerBiClient client, PowerBiItemKind kind, IReadOnlyList<WorkItem> items)
     {
         var results = new List<CompareResult>();
         foreach (var item in items)
@@ -18,15 +20,15 @@ public static class PaginatedReportCompare
             {
                 { Target: { } target, File: { } file } => $"Comparing {target.Label()} <-> {PyPath.Normalize(file)}...",
                 { Target: { } target, Origin: { } origin } => $"Comparing {target.Label()} <-> origin {origin.Label()}...",
-                _ => "Comparing paginated-report...",
+                _ => $"Comparing {kind.Label}...",
             });
-            results.Add(Compare(client, item));
+            results.Add(Compare(client, kind, item));
         }
 
         return results;
     }
 
-    public static CompareResult Compare(PowerBiClient client, WorkItem item)
+    public static CompareResult Compare(PowerBiClient client, PowerBiItemKind kind, WorkItem item)
     {
         if (item.Target?.ItemId is null)
         {
@@ -51,73 +53,61 @@ public static class PaginatedReportCompare
                 TargetRef: target.Label());
         }
 
-        return item.Origin is not null ? OriginToTarget(client, item.Origin, target) : FileToTarget(client, item.File!, target);
+        return item.Origin is not null ? OriginToTarget(client, kind, item.Origin, target) : FileToTarget(client, kind, item.File!, target);
     }
 
-    private static CompareResult FileToTarget(PowerBiClient client, string file, Target target)
+    private static CompareResult FileToTarget(PowerBiClient client, PowerBiItemKind kind, string file, Target target)
     {
         var localPath = PyPath.Normalize(file);
         var localName = PyPath.Name(localPath);
         var targetRef = target.Label();
-        byte[] local;
+        string local;
         try
         {
-            local = PaginatedReportDefinition.LoadRdl(localPath);
+            local = kind.LocalText(localPath);
         }
-        catch (PaginatedReportDefinitionException exc)
+        catch (Exception exc) when (kind.IsDefinitionError(exc))
         {
             return new CompareResult(false, false, localPath, Error: exc.Message, LocalName: localName, TargetRef: targetRef);
         }
 
-        var remoteName = ReportName(client, target);
+        var remoteName = ItemName(client, kind, target);
         var header = $"remote {remoteName} in {GroupName(client, target.WorkspaceId)}  vs  local `{localPath}`";
-        byte[] remote;
+        string remote;
         try
         {
-            remote = Fetch(client, target);
+            remote = kind.RemoteText(client, target);
         }
-        catch (Exception exc) when (exc is PowerBiApiException or PaginatedReportDefinitionException)
+        catch (Exception exc) when (exc is PowerBiApiException || kind.IsDefinitionError(exc))
         {
             return FetchFailed(header, exc, remoteName, localName, targetRef);
         }
 
-        return Diff(header, remote, local, $"remote:{targetRef}", $"local:{localPath}", remoteName, localName, targetRef);
+        return TextCompare.DiffTexts(header, remote, local, $"remote:{targetRef}", $"local:{localPath}", remoteName, localName, targetRef);
     }
 
-    private static CompareResult OriginToTarget(PowerBiClient client, Target origin, Target target)
+    private static CompareResult OriginToTarget(PowerBiClient client, PowerBiItemKind kind, Target origin, Target target)
     {
-        var remoteName = ReportName(client, target);
-        var localName = ReportName(client, origin);
+        var remoteName = ItemName(client, kind, target);
+        var localName = ItemName(client, kind, origin);
         var targetRef = target.Label();
         var originWorkspace = GroupName(client, origin.WorkspaceId);
         var targetWorkspace = GroupName(client, target.WorkspaceId);
         var header = $"origin {localName} in {originWorkspace}  vs  target {remoteName} in {targetWorkspace}";
-        byte[] originRdl;
-        byte[] targetRdl;
+        string originText;
+        string targetText;
         try
         {
-            originRdl = Fetch(client, origin);
-            targetRdl = Fetch(client, target);
+            originText = kind.RemoteText(client, origin);
+            targetText = kind.RemoteText(client, target);
         }
-        catch (Exception exc) when (exc is PowerBiApiException or PaginatedReportDefinitionException)
+        catch (Exception exc) when (exc is PowerBiApiException || kind.IsDefinitionError(exc))
         {
             return FetchFailed(header, exc, remoteName, localName, targetRef);
         }
 
-        return Diff(header, targetRdl, originRdl, $"target:{targetRef}", $"origin:{origin.Label()}", remoteName, localName, targetRef);
+        return TextCompare.DiffTexts(header, targetText, originText, $"target:{targetRef}", $"origin:{origin.Label()}", remoteName, localName, targetRef);
     }
-
-    private static CompareResult Diff(
-        string header, byte[] left, byte[] right, string leftLabel, string rightLabel, string remoteName, string localName, string targetRef) =>
-        TextCompare.DiffTexts(
-            header,
-            PaginatedReportDefinition.ToDiffText(left),
-            PaginatedReportDefinition.ToDiffText(right),
-            leftLabel,
-            rightLabel,
-            remoteName,
-            localName,
-            targetRef);
 
     private static CompareResult FetchFailed(string header, Exception exc, string remoteName, string localName, string targetRef) => new(
         false,
@@ -127,13 +117,6 @@ public static class PaginatedReportCompare
         RemoteName: remoteName,
         LocalName: localName,
         TargetRef: targetRef);
-
-    private static byte[] Fetch(PowerBiClient client, Target target)
-    {
-        var label = target.Label();
-        PaginatedReportDefinition.EnsurePaginatedReport(client.GetReport(target.WorkspaceId, target.ItemId!), label);
-        return PaginatedReportDefinition.ValidateBytes(client.ExportReportDefinition(target.WorkspaceId, target.ItemId!), label);
-    }
 
     /// <summary>Plain workspace name for the diff header (the id when the lookup fails).</summary>
     private static string GroupName(PowerBiClient client, string groupId)
@@ -149,11 +132,11 @@ public static class PaginatedReportCompare
         }
     }
 
-    private static string ReportName(PowerBiClient client, Target target)
+    private static string ItemName(PowerBiClient client, PowerBiItemKind kind, Target target)
     {
         try
         {
-            return ItemNames.Truthy(client.GetReport(target.WorkspaceId, target.ItemId!)["name"]) ?? target.ItemId!;
+            return ItemNames.Truthy(kind.GetMeta(client, target)["name"]) ?? target.ItemId!;
         }
         catch (PowerBiApiException)
         {

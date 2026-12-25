@@ -28,6 +28,14 @@ public static class PyJson
         return sb.ToString();
     }
 
+    /// <summary><c>json.dumps(node, ensure_ascii=False, separators=(",", ":"))</c>.</summary>
+    public static string DumpsMinified(JsonNode? node)
+    {
+        var sb = new StringBuilder();
+        Write(sb, node, null, 0, sortKeys: false, spaced: false);
+        return sb.ToString();
+    }
+
     /// <summary>Python <c>repr(float)</c> (shortest round-trip, scientific outside 1e-4 ≤ |x| &lt; 1e16).</summary>
     public static string FloatRepr(double value)
     {
@@ -88,7 +96,7 @@ public static class PyJson
         return string.Create(CultureInfo.InvariantCulture, $"{sign}{digits[0]}{frac}e{expSign}{Math.Abs(sci):00}");
     }
 
-    private static void Write(StringBuilder sb, JsonNode? node, int? indent, int level, bool sortKeys)
+    private static void Write(StringBuilder sb, JsonNode? node, int? indent, int level, bool sortKeys, bool spaced = true)
     {
         switch (node)
         {
@@ -108,11 +116,11 @@ public static class PyJson
                 IEnumerable<KeyValuePair<string, JsonNode?>> entries = sortKeys ? obj.OrderBy(e => e.Key, PyText.Comparer) : obj;
                 foreach (var (key, value) in entries)
                 {
-                    Separator(sb, firstKey, indent, level + 1);
+                    Separator(sb, firstKey, indent, level + 1, spaced);
                     firstKey = false;
                     WriteString(sb, key);
-                    sb.Append(": ");
-                    Write(sb, value, indent, level + 1, sortKeys);
+                    sb.Append(spaced ? ": " : ":");
+                    Write(sb, value, indent, level + 1, sortKeys, spaced);
                 }
 
                 Close(sb, indent, level);
@@ -128,8 +136,8 @@ public static class PyJson
                 sb.Append('[');
                 for (var i = 0; i < arr.Count; i++)
                 {
-                    Separator(sb, i == 0, indent, level + 1);
-                    Write(sb, arr[i], indent, level + 1, sortKeys);
+                    Separator(sb, i == 0, indent, level + 1, spaced);
+                    Write(sb, arr[i], indent, level + 1, sortKeys, spaced);
                 }
 
                 Close(sb, indent, level);
@@ -143,7 +151,7 @@ public static class PyJson
         }
     }
 
-    private static void Separator(StringBuilder sb, bool first, int? indent, int level)
+    private static void Separator(StringBuilder sb, bool first, int? indent, int level, bool spaced)
     {
         if (indent is { } n)
         {
@@ -151,7 +159,7 @@ public static class PyJson
         }
         else if (!first)
         {
-            sb.Append(", ");
+            sb.Append(spaced ? ", " : ",");
         }
     }
 

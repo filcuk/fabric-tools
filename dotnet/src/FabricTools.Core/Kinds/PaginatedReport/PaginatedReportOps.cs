@@ -9,7 +9,25 @@ namespace FabricTools.Kinds.PaginatedReport;
 /// <summary>Paginated report download / create / overwrite / delete via Power BI (mirrors <c>paginated_report/ops.py</c>).</summary>
 public static class PaginatedReportOps
 {
-    public const string StatusLabel = "paginated-report";
+    public static readonly PowerBiItemKind Kind = new()
+    {
+        Label = "paginated-report",
+        DefaultName = PaginatedReportDefinition.ReportType,
+        Extension = PaginatedReportDefinition.Extension,
+        LocalDescription = PaginatedReportDefinition.Extension,
+        GetMeta = (client, target) => client.GetReport(target.WorkspaceId, target.ItemId!),
+        EnsurePath = PaginatedReportDefinition.EnsureRdlPath,
+        NameFromPath = PaginatedReportDefinition.DisplayNameFromPath,
+        LocalText = path => PaginatedReportDefinition.ToDiffText(PaginatedReportDefinition.LoadRdl(path)),
+        RemoteText = (client, target) =>
+        {
+            var label = target.Label();
+            PaginatedReportDefinition.EnsurePaginatedReport(client.GetReport(target.WorkspaceId, target.ItemId!), label);
+            return PaginatedReportDefinition.ToDiffText(client.ExportReportDefinition(target.WorkspaceId, target.ItemId!), label);
+        },
+        IsDefinitionError = exc => exc is PaginatedReportDefinitionException,
+        CheckMeta = (meta, label) => PaginatedReportDefinition.EnsurePaginatedReport(meta, label),
+    };
 
     public static OpResult Download(PowerBiClient client, WorkItem item)
     {
@@ -125,7 +143,7 @@ public static class PaginatedReportOps
                 { IsCreate: true } => "creating",
                 _ => "overwriting",
             };
-            progress.Advance(ActivityStatus.StatusDetail(StatusLabel, verb, StatusName(client, item.Target, name)));
+            progress.Advance(ActivityStatus.StatusDetail(Kind.Label, verb, PowerBiNames.StatusName(client, Kind, item.Target, name)));
             results.Add(Deploy(client, item, name, originCache));
         }
 
@@ -135,29 +153,6 @@ public static class PaginatedReportOps
     public static List<OpResult> RunDeleteBatch(PowerBiClient client, IReadOnlyList<WorkItem> items) =>
         RunBatch(client, items, "deleting", item => Delete(client, item));
 
-    /// <summary>Remote report name only (<c>PaginatedReport</c> without an id, the id when the lookup fails).</summary>
-    public static string DisplayName(PowerBiClient client, Target target)
-    {
-        if (target.ItemId is null)
-        {
-            return PaginatedReportDefinition.ReportType;
-        }
-
-        try
-        {
-            var data = client.GetReport(target.WorkspaceId, target.ItemId);
-            var name = ItemNames.Truthy(data["name"]) is not null ? data["name"] : data["displayName"];
-            return ItemNames.StringOf(name)?.Trim() is { Length: > 0 } text ? text : target.ItemId;
-        }
-        catch (PowerBiApiException)
-        {
-            return target.ItemId;
-        }
-    }
-
-    private static string? StatusName(PowerBiClient client, Target? target, string? fallback = null) =>
-        target?.ItemId is null ? fallback : DisplayName(client, target);
-
     private static List<OpResult> RunBatch(
         PowerBiClient client, IReadOnlyList<WorkItem> items, string verb, Func<WorkItem, OpResult> run)
     {
@@ -165,7 +160,7 @@ public static class PaginatedReportOps
         var results = new List<OpResult>();
         foreach (var item in items)
         {
-            progress.Advance(ActivityStatus.StatusDetail(StatusLabel, verb, StatusName(client, item.Target)));
+            progress.Advance(ActivityStatus.StatusDetail(Kind.Label, verb, PowerBiNames.StatusName(client, Kind, item.Target)));
             results.Add(run(item));
         }
 

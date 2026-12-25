@@ -1450,6 +1450,52 @@ def paginated_report_diff_cases() -> list[dict[str, Any]]:
     return cases
 
 
+def dataflow_gen1_model_cases() -> list[dict[str, Any]]:
+    """Gen1 model.json: file text, import bytes, diff text, or our own error text."""
+    from fabric_tools.dataflow_gen1.definition import (
+        DefinitionError,
+        model_to_bytes,
+        model_to_diff_text,
+        prepare_model_for_import,
+        validate_model_dict,
+        write_model,
+    )
+
+    inputs = {
+        "full": '{"version": "1.0", "name": " Sales \u00e9 ", "partitions": [1],'
+        ' "entities": [{"partitions": [{"name": "p"}], "name": "Q\\u0001",'
+        ' "attributes": [{"z": 1.50, "a": null}, 1e3, []]}, "text", null],'
+        ' "pbi:mashup": {"document": "section \\"S\\";\\r\\n\\tshared <a> & \u4e2d;"}}',
+        "name_only": '{"name": "Orders"}',
+        "null_entities": '{"name": "Orders", "entities": null}',
+        "entities_object": '{"name": "Orders", "entities": {}}',
+        "blank_name": '{"name": "  "}',
+        "number_name": '{"name": 5}',
+        "missing_name": '{"entities": []}',
+        "array": "[]",
+        "null": "null",
+    }
+    cases: list[dict[str, Any]] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, text in inputs.items():
+            case: dict[str, Any] = {"name": name, "json": text}
+            try:
+                model = validate_model_dict(json.loads(text), label="x")
+                written = write_model(model, Path(tmp) / "out")
+                case["file"] = written.read_text(encoding="utf-8")
+                case["import"] = model_to_bytes(prepare_model_for_import(model)).decode(
+                    "utf-8"
+                )
+                case["renamed"] = model_to_bytes(
+                    prepare_model_for_import(model, display_name=" New ")
+                ).decode("utf-8")
+                case["diff"] = model_to_diff_text(model)
+            except DefinitionError as exc:
+                case["error"] = str(exc)
+            cases.append(case)
+    return cases
+
+
 def build_all() -> dict[str, str]:
     """Return fixture file path (relative to ``fixtures/``) → text (LF newlines)."""
     pack_text, inspect_line = manifest_fixture()
@@ -1465,6 +1511,7 @@ def build_all() -> dict[str, str]:
         "difflib/cases.json": _dump(difflib_cases()),
         "notebook/diff_cases.json": _dump(notebook_diff_cases()),
         "dataflow/diff_cases.json": _dump(dataflow_diff_cases()[0]),
+        "dataflow_gen1/model_cases.json": _dump({"cases": dataflow_gen1_model_cases()}),
         "pipeline/diff_cases.json": _dump({"texts": pipeline_diff_cases()}),
         "udf/diff_cases.json": _dump({"texts": udf_diff_cases()}),
         "environment/diff_cases.json": _dump({"texts": environment_diff_cases()}),

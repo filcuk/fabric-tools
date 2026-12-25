@@ -331,12 +331,12 @@ public class PaginatedReportTests
         var fake = new Fake();
         var path = tmp.Write("Sales.rdl", Sample.Replace("\n", "\r\n", StringComparison.Ordinal));
         var item = new WorkItem(new Target(WS, Report), path);
-        var same = PaginatedReportCompare.Compare(fake.Client, item);
+        var same = PowerBiCompare.Compare(fake.Client, PaginatedReportOps.Kind, item);
         Assert.True(same.Ok && same.Identical, same.Error);
         Assert.Equal($"remote Sales in Dev  vs  local `{path}`", same.Header);
 
         tmp.Write("Sales.rdl", Other);
-        var changed = PaginatedReportCompare.Compare(fake.Client, item);
+        var changed = PowerBiCompare.Compare(fake.Client, PaginatedReportOps.Kind, item);
         Assert.True(changed.Ok);
         Assert.False(changed.Identical);
         Assert.StartsWith($"--- remote:{WS}:{Report}\n+++ local:{path}\n", changed.DiffText, StringComparison.Ordinal);
@@ -348,13 +348,13 @@ public class PaginatedReportTests
     {
         var fake = new Fake();
         var item = new WorkItem(new Target(WS, Report), null, new Target(WS, Origin));
-        var result = PaginatedReportCompare.Compare(fake.Client, item);
+        var result = PowerBiCompare.Compare(fake.Client, PaginatedReportOps.Kind, item);
         Assert.False(result.Identical);
         Assert.Equal("origin OriginRdl in Dev  vs  target Sales in Dev", result.Header);
         Assert.Contains("+  <Width>8.5in</Width>", result.DiffText, StringComparison.Ordinal);
 
         fake.Rdls.Remove(Origin);
-        var failed = PaginatedReportCompare.Compare(fake.Client, item);
+        var failed = PowerBiCompare.Compare(fake.Client, PaginatedReportOps.Kind, item);
         Assert.False(failed.Ok);
         Assert.StartsWith("failed to fetch remote definition: ", failed.Error, StringComparison.Ordinal);
     }
@@ -366,8 +366,8 @@ public class PaginatedReportTests
     {
         var fake = new Fake();
         var target = new Target(WS, Report);
-        Assert.Equal("Sales.rdl", PaginatedReportConfirm.ResolveDownloadFiles(fake.Client, [new WorkItem(target, null)])[0].File);
-        Assert.Equal("Orders.rdl", PaginatedReportConfirm.ResolveDownloadFiles(fake.Client, [new WorkItem(target, "Orders")])[0].File);
+        Assert.Equal("Sales.rdl", PowerBiConfirm.ResolveDownloadFiles(fake.Client, PaginatedReportOps.Kind, [new WorkItem(target, null)])[0].File);
+        Assert.Equal("Orders.rdl", PowerBiConfirm.ResolveDownloadFiles(fake.Client, PaginatedReportOps.Kind, [new WorkItem(target, "Orders")])[0].File);
     }
 
     [Fact]
@@ -467,16 +467,16 @@ public class PaginatedReportTests
         var remote = new Target(WS, Report);
         Expect(
             $"About to create paginated-report item(s):\n  - 'Local' in Dev (1111111) from `{shown}`",
-            () => PaginatedReportConfirm.ConfirmDeploy(fake.Client, [new WorkItem(new Target(WS), file)], false, getEnv: _ => null));
+            () => PowerBiConfirm.ConfirmDeploy(fake.Client, PaginatedReportOps.Kind, [new WorkItem(new Target(WS), file)], false, getEnv: _ => null));
         Expect(
             "About to overwrite remote paginated-report item(s):\n"
             + "  - Sales (2222222) in Dev (1111111) with origin OriginRdl (aaaaaaa) in Dev (1111111)",
-            () => PaginatedReportConfirm.ConfirmDeploy(fake.Client, [new WorkItem(remote, null, new Target(WS, Origin))], false, getEnv: _ => null));
+            () => PowerBiConfirm.ConfirmDeploy(fake.Client, PaginatedReportOps.Kind, [new WorkItem(remote, null, new Target(WS, Origin))], false, getEnv: _ => null));
         Expect(
             $"About to overwrite local path(s):\n  - local `{shown}` <- remote Sales (2222222) in Dev (1111111)",
-            () => PaginatedReportConfirm.ConfirmDownloadOverwrites(fake.Client, [new WorkItem(remote, file)], false, _ => null));
+            () => PowerBiConfirm.ConfirmDownloadOverwrites(fake.Client, PaginatedReportOps.Kind, [new WorkItem(remote, file)], false, _ => null));
         Expect(
             "About to delete remote paginated-report item(s):\n  - Sales (2222222) in Dev (1111111)",
-            () => PaginatedReportConfirm.ConfirmDelete(fake.Client, [new WorkItem(remote, null)], false, _ => null));
+            () => PowerBiConfirm.ConfirmDelete(fake.Client, PaginatedReportOps.Kind, [new WorkItem(remote, null)], false, _ => null));
     }
 }

@@ -121,7 +121,7 @@ public static class PaginatedReportDefinition
     }
 
     /// <summary>Diff text: BOM dropped, <c>\n</c> newlines, trailing newline. The XML itself is not rewritten.</summary>
-    public static string ToDiffText(byte[] data) => PartText.WithNewline(PartText.Decode(ValidateBytes(data)));
+    public static string ToDiffText(byte[] data, string label = "rdl") => PartText.WithNewline(PartText.Decode(ValidateBytes(data, label)));
 
     /// <summary>
     /// Local name of the root after reading the whole document. Parsing text ignores the encoding declaration, and
