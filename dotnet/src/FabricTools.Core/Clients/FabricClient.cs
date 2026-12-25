@@ -20,7 +20,7 @@ public sealed class FabricClient : IServiceClient
     public const string DefaultBaseUrl = "https://api.fabric.microsoft.com/v1";
     public const int DefaultRetryAfterSeconds = 5;
     private readonly RestTransport _transport;
-    private readonly Action<int> _sleep;
+    private readonly Action<int>? _sleep;
 
     /// <summary>
     /// <paramref name="endpoints"/> defaults to <see cref="ServiceEndpoints.Resolve"/> (environment). Explicit
@@ -38,7 +38,7 @@ public sealed class FabricClient : IServiceClient
         getToken ??= endpoints.Token is { } fake ? () => fake : TokenProviders.For(scope: AuthScopes.Fabric);
         _transport = new RestTransport(getToken, handler, timeout);
         BaseUrl = (baseUrl ?? endpoints.FabricBaseUrl).TrimEnd('/');
-        _sleep = sleep ?? (seconds => Thread.Sleep(TimeSpan.FromSeconds(seconds)));
+        _sleep = sleep;
     }
 
     public string BaseUrl { get; }
@@ -145,7 +145,7 @@ public sealed class FabricClient : IServiceClient
     /// Poll an item job until <c>Completed</c>. <c>Failed</c> / <c>Cancelled</c> / <c>Deduped</c> raise.
     /// <paramref name="onPoll"/> receives each non-terminal payload.
     /// </summary>
-    public JsonObject WaitForItemJob(ItemJobStart job, Action<JsonObject>? onPoll = null)
+    public JsonObject WaitForItemJob(ItemJobStart job, Action<JsonObject>? onPoll = null, CancellationToken cancel = default)
     {
         string stateUrl;
         if (!string.IsNullOrEmpty(job.JobInstanceId))
@@ -164,8 +164,8 @@ public sealed class FabricClient : IServiceClient
         var retryAfter = job.RetryAfter;
         while (true)
         {
-            _sleep(retryAfter);
-            var response = _transport.Send(HttpMethod.Get, stateUrl);
+            RestTransport.Pause(retryAfter, _sleep, cancel);
+            var response = _transport.Send(HttpMethod.Get, stateUrl, cancel: cancel);
             retryAfter = RestTransport.ParseRetryAfter(response.Header("Retry-After"), DefaultRetryAfterSeconds);
             if (response.StatusCode != 200)
             {
@@ -306,7 +306,7 @@ public sealed class FabricClient : IServiceClient
     {
         while (true)
         {
-            _sleep(retryAfter);
+            RestTransport.Pause(retryAfter, _sleep);
             var state = _transport.Send(HttpMethod.Get, stateUrl);
             retryAfter = RestTransport.ParseRetryAfter(state.Header("Retry-After"), retryAfter);
             if (state.StatusCode is not (200 or 201))

@@ -81,6 +81,21 @@ internal static class SyncOptions
 
     public static readonly string DryRunDeleteHelp = OptionHelp("Validate targets only; do not delete.");
 
+    public static readonly string TargetJobHelp = ConditionalRequiredHelp(
+        $"{WsArtifact} GUID. Repeatable or comma-separated (spaces after commas OK). " +
+        $"Also accepts {WsStar} (all items of this kind).",
+        without: "-m");
+
+    public static readonly string FilterJobHelp = OptionHelp(
+        $"Case-insensitive displayName substring; only valid with {WsStar} on --target.");
+
+    public static readonly string ManifestJobHelp = OptionHelp(
+        $"Load {WsArtifact} targets from a .ftdep (entries with itemId). Manifest is not rewritten.");
+
+    public static readonly string DryRunJobHelp = OptionHelp("Validate targets only; do not start jobs.");
+
+    public static readonly string NoWaitHelp = OptionHelp("Return once the service accepts each job; do not wait for it to finish.");
+
     /// <summary>Repeatable text option: one value per occurrence (<c>-t a -t b</c>), like Click <c>multiple=True</c>.</summary>
     public static Option<string[]> Multi(string name, string alias, string help) => new(name, alias)
     {

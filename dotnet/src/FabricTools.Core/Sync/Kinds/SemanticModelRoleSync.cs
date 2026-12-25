@@ -78,7 +78,7 @@ public static class SemanticModelRoleSync
         {
             if (client is null)
             {
-                client = Authenticated(makeClient);
+                client = SyncCommon.OpenClient(makeClient);
             }
 
             List<ResolvedModel> models;
@@ -124,28 +124,10 @@ public static class SemanticModelRoleSync
 
     private static void EnsureChangeAllowed(SemanticModelRoleRequest req)
     {
-        try
-        {
-            ReadOnlyGuard.EnsureMutationAllowed("semantic-model role member change", req.DryRun, req.GetEnv);
-        }
-        catch (ReadOnlyException exc)
-        {
-            throw SyncCommon.ExitError(exc.Message);
-        }
-
+        SyncCommon.EnforceReadonlyMutation("semantic-model role member change", req.DryRun, req.GetEnv);
         if (string.IsNullOrEmpty(req.RoleName) || string.IsNullOrEmpty(req.MemberName))
         {
             throw SyncCommon.ExitError("--role and --member are required for member add/remove.");
-        }
-    }
-
-    private static FabricClient Authenticated(Func<FabricClient> makeClient)
-    {
-        using (ActivityStatus.Busy(ActivityStatus.StatusDetail("auth", "authenticating")))
-        {
-            var client = makeClient();
-            SyncCommon.AuthenticateClient(client);
-            return client;
         }
     }
 
@@ -170,7 +152,7 @@ public static class SemanticModelRoleSync
 
             if (SyncCommon.CliNeedsWildcardExpand(null, req.TargetValues, CommandMode.Delete, req.NameFilter))
             {
-                client = Authenticated(makeClient);
+                client = SyncCommon.OpenClient(makeClient);
                 using (ActivityStatus.Busy(ActivityStatus.StatusDetail(StatusLabel, "expanding selectors")))
                 {
                     bundle = Resolve(SyncCommon.ListItemsFnForKind(ManifestKinds.SemanticModel, client));
@@ -292,53 +274,39 @@ public static class SemanticModelRoleSync
         using (ActivityStatus.Busy(ActivityStatus.StatusDetail(StatusLabel, "acquiring token")))
         {
             var token = getToken();
-            using var interrupt = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            void OnCancel(object? sender, ConsoleCancelEventArgs e)
+            using var interrupt = new InterruptScope(cancel);
+            foreach (var model in models)
             {
-                e.Cancel = true;
-                interrupt.Cancel();
-            }
+                void ShowStage(string stage) => ActivityStatus.Update(
+                    ActivityStatus.StatusDetail(StatusLabel, XmlaStages.ActionText(stage), model.ModelName));
 
-            Console.CancelKeyPress += OnCancel;
-            try
-            {
-                foreach (var model in models)
+                ShowStage(XmlaStages.Connecting);
+                try
                 {
-                    void ShowStage(string stage) => ActivityStatus.Update(
-                        ActivityStatus.StatusDetail(StatusLabel, XmlaStages.ActionText(stage), model.ModelName));
-
-                    ShowStage(XmlaStages.Connecting);
-                    try
+                    var result = XmlaRoles.Invoke(
+                        roleClient,
+                        req.Action,
+                        model.WorkspaceId,
+                        model.WorkspaceName,
+                        model.WorkspaceType,
+                        model.ModelName,
+                        token,
+                        req.RoleName,
+                        req.MemberName,
+                        ShowStage,
+                        req.GetEnv,
+                        interrupt.Token);
+                    outcomes.Add((model, result, null));
+                }
+                catch (XmlaRolesException exc)
+                {
+                    outcomes.Add((model, null, exc));
+                    if (exc.Code == "cancelled")
                     {
-                        var result = XmlaRoles.Invoke(
-                            roleClient,
-                            req.Action,
-                            model.WorkspaceId,
-                            model.WorkspaceName,
-                            model.WorkspaceType,
-                            model.ModelName,
-                            token,
-                            req.RoleName,
-                            req.MemberName,
-                            ShowStage,
-                            req.GetEnv,
-                            interrupt.Token);
-                        outcomes.Add((model, result, null));
-                    }
-                    catch (XmlaRolesException exc)
-                    {
-                        outcomes.Add((model, null, exc));
-                        if (exc.Code == "cancelled")
-                        {
-                            // Ctrl+C ends the whole run; the remaining models are not touched.
-                            break;
-                        }
+                        // Ctrl+C ends the whole run; the remaining models are not touched.
+                        break;
                     }
                 }
-            }
-            finally
-            {
-                Console.CancelKeyPress -= OnCancel;
             }
         }
 

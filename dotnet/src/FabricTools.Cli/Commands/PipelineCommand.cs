@@ -32,6 +32,8 @@ internal static class PipelineCommand
         pipeline.Subcommands.Add(Deploy());
         pipeline.Subcommands.Add(Compare());
         pipeline.Subcommands.Add(Delete());
+        pipeline.Subcommands.Add(ItemJobCommand.Build(
+            ItemJobSpecs.PipelineRun, "Run DataPipeline(s) on demand; waits and shows activity progress.", () => MakeClient, () => GetEnv));
         CliApp.ShowHelpWhenBare(pipeline);
         return pipeline;
     }

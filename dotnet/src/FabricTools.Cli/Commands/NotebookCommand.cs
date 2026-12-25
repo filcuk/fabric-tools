@@ -26,6 +26,8 @@ internal static class NotebookCommand
         notebook.Subcommands.Add(Deploy());
         notebook.Subcommands.Add(Compare());
         notebook.Subcommands.Add(Delete());
+        notebook.Subcommands.Add(ItemJobCommand.Build(
+            ItemJobSpecs.NotebookRun, "Run notebook(s) on demand; waits for completion unless --no-wait.", () => MakeClient, () => GetEnv));
         CliApp.ShowHelpWhenBare(notebook);
         return notebook;
     }

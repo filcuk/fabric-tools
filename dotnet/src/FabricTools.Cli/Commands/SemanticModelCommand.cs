@@ -28,6 +28,8 @@ internal static class SemanticModelCommand
         model.Subcommands.Add(Deploy());
         model.Subcommands.Add(Compare());
         model.Subcommands.Add(Delete());
+        model.Subcommands.Add(ItemJobCommand.Build(
+            ItemJobSpecs.SemanticModelRefresh, "Refresh semantic model(s) via Power BI; waits unless --no-wait.", () => MakeClient, () => GetEnv, () => MakePowerBi));
         model.Subcommands.Add(Role());
         CliApp.ShowHelpWhenBare(model);
         return model;

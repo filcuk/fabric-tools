@@ -25,6 +25,8 @@ internal static class DataflowCommand
         dataflow.Subcommands.Add(Deploy());
         dataflow.Subcommands.Add(Compare());
         dataflow.Subcommands.Add(Delete());
+        dataflow.Subcommands.Add(ItemJobCommand.Build(
+            ItemJobSpecs.DataflowRefresh, "Refresh Dataflow Gen2 item(s), applying saved changes first if needed.", () => MakeClient, () => GetEnv));
         CliApp.ShowHelpWhenBare(dataflow);
         return dataflow;
     }

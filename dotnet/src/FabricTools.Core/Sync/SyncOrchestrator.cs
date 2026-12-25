@@ -161,7 +161,7 @@ public static class SyncOrchestrator
 
         ResolveDisplayNames(spec, req);
 
-        var client = expandClient ?? AuthenticatedClient(spec);
+        var client = expandClient ?? SyncCommon.OpenClient(spec.MakeClient);
         try
         {
             switch (req.Mode)
@@ -204,17 +204,6 @@ public static class SyncOrchestrator
         }
     }
 
-    private static TClient AuthenticatedClient<TClient>(KindSpec<TClient> spec)
-        where TClient : class, IServiceClient
-    {
-        using (ActivityStatus.Busy(ActivityStatus.StatusDetail("auth", "authenticating")))
-        {
-            var client = spec.MakeClient();
-            SyncCommon.AuthenticateClient(client);
-            return client;
-        }
-    }
-
     /// <summary>Resolve work items; returns the client opened for wildcard expansion, if any.</summary>
     private static TClient? ResolveWithExpand<TClient>(KindSpec<TClient> spec, SyncRequest req)
         where TClient : class, IServiceClient
@@ -223,7 +212,7 @@ public static class SyncOrchestrator
         ResolvedBundle bundle;
         if (SyncCommon.CliNeedsWildcardExpand(req.OriginValues, req.TargetValues, req.Mode, req.NameFilter))
         {
-            expandClient = AuthenticatedClient(spec);
+            expandClient = SyncCommon.OpenClient(spec.MakeClient);
             var listItems = SyncCommon.ListItemsFnForKind(spec.Kind, expandClient);
             using (ActivityStatus.Busy(ActivityStatus.StatusDetail(spec.StatusLabel, "expanding selectors")))
             {
@@ -311,7 +300,7 @@ public static class SyncOrchestrator
         {
             if ((req.HasTargets || req.HasOrigins) && client is null)
             {
-                client = AuthenticatedClient(spec);
+                client = SyncCommon.OpenClient(spec.MakeClient);
             }
 
             using (ActivityStatus.Busy(ActivityStatus.StatusDetail(spec.StatusLabel, "checking")))

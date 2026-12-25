@@ -42,6 +42,22 @@ internal sealed class RestTransport : IDisposable
         _http.Timeout = Timeout.InfiniteTimeSpan;
     }
 
+    /// <summary>Wait between polls; Ctrl+C (<paramref name="cancel"/>) ends it at once. <paramref name="sleep"/> is the test hook.</summary>
+    public static void Pause(int seconds, Action<int>? sleep, CancellationToken cancel = default)
+    {
+        cancel.ThrowIfCancellationRequested();
+        if (sleep is null)
+        {
+            cancel.WaitHandle.WaitOne(TimeSpan.FromSeconds(seconds));
+        }
+        else
+        {
+            sleep(seconds);
+        }
+
+        cancel.ThrowIfCancellationRequested();
+    }
+
     public void EnsureAuthenticated() => _getToken();
 
     public ApiResponse Send(
@@ -50,7 +66,8 @@ internal sealed class RestTransport : IDisposable
         IReadOnlyDictionary<string, string>? query = null,
         HttpContent? content = null,
         bool acceptJson = true,
-        TimeSpan? timeout = null)
+        TimeSpan? timeout = null,
+        CancellationToken cancel = default)
     {
         using var request = new HttpRequestMessage(method, WithQuery(url, query));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _getToken());
@@ -60,7 +77,8 @@ internal sealed class RestTransport : IDisposable
         }
 
         request.Content = content;
-        using var cts = new CancellationTokenSource(timeout ?? _timeout);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        cts.CancelAfter(timeout ?? _timeout);
         using var response = _http.Send(request, HttpCompletionOption.ResponseContentRead, cts.Token);
         using var buffer = new MemoryStream();
         response.Content.ReadAsStream(cts.Token).CopyTo(buffer);

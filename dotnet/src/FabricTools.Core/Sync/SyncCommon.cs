@@ -109,6 +109,31 @@ public static class SyncCommon
         }
     }
 
+    /// <summary>Exit when <c>FABRIC_TOOLS_READONLY</c> blocks a named change outside <see cref="CommandMode"/> (unless dry-run).</summary>
+    public static void EnforceReadonlyMutation(string action, bool dryRun, Func<string, string?>? getEnv = null)
+    {
+        try
+        {
+            ReadOnlyGuard.EnsureMutationAllowed(action, dryRun, getEnv);
+        }
+        catch (ReadOnlyException exc)
+        {
+            throw ExitError(exc.Message);
+        }
+    }
+
+    /// <summary>Create and sign in a client under the <c>authenticating</c> spinner.</summary>
+    public static TClient OpenClient<TClient>(Func<TClient> makeClient)
+        where TClient : class, IServiceClient
+    {
+        using (ActivityStatus.Busy(ActivityStatus.StatusDetail("auth", "authenticating")))
+        {
+            var client = makeClient();
+            AuthenticateClient(client);
+            return client;
+        }
+    }
+
     /// <summary>
     /// GUID maps for deploy / deploy dry-run. CLI <c>--remap</c> wins; otherwise pack/entry <c>remap</c>
     /// refs from <paramref name="manifest"/> when <paramref name="expectedKind"/> is set.

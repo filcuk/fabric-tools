@@ -30,7 +30,7 @@ public sealed class PowerBiClient : IServiceClient
     private static readonly HashSet<string> PbixNameConflicts = ["Abort", "CreateOrOverwrite", "GenerateUniqueName", "Ignore", "Overwrite"];
 
     private readonly RestTransport _transport;
-    private readonly Action<int> _sleep;
+    private readonly Action<int>? _sleep;
 
     /// <summary>
     /// <paramref name="endpoints"/> defaults to <see cref="ServiceEndpoints.Resolve"/> (environment). Explicit
@@ -48,7 +48,7 @@ public sealed class PowerBiClient : IServiceClient
         getToken ??= endpoints.Token is { } fake ? () => fake : TokenProviders.For(scope: AuthScopes.PowerBi);
         _transport = new RestTransport(getToken, handler, timeout);
         BaseUrl = (baseUrl ?? endpoints.PowerBiBaseUrl).TrimEnd('/');
-        _sleep = sleep ?? (seconds => Thread.Sleep(TimeSpan.FromSeconds(seconds)));
+        _sleep = sleep;
     }
 
     public string BaseUrl { get; }
@@ -217,7 +217,7 @@ public sealed class PowerBiClient : IServiceClient
     {
         while (true)
         {
-            _sleep(DefaultRetryAfterSeconds);
+            RestTransport.Pause(DefaultRetryAfterSeconds, _sleep);
             var response = Get($"/groups/{groupId}/imports/{importId}");
             Expect(response, 200);
             if (JsonOrNone(response) is not JsonObject payload)
@@ -293,7 +293,7 @@ public sealed class PowerBiClient : IServiceClient
     /// (refresh id from Location, or <c>x-ms-request-id</c>); <paramref name="onPoll"/> receives the
     /// in-progress entry, or <c>null</c> before it appears.
     /// </summary>
-    public JsonObject WaitForDatasetRefresh(DatasetRefreshStart refresh, int pollSeconds = RefreshPollSeconds, Action<JsonObject?>? onPoll = null)
+    public JsonObject WaitForDatasetRefresh(DatasetRefreshStart refresh, int pollSeconds = RefreshPollSeconds, Action<JsonObject?>? onPoll = null, CancellationToken cancel = default)
     {
         var wanted = new[] { refresh.RefreshId, refresh.RequestId }.Where(id => !string.IsNullOrEmpty(id)).ToHashSet();
         if (wanted.Count == 0)
@@ -303,7 +303,7 @@ public sealed class PowerBiClient : IServiceClient
 
         while (true)
         {
-            _sleep(pollSeconds);
+            RestTransport.Pause(pollSeconds, _sleep, cancel);
             var entry = ListDatasetRefreshes(refresh.GroupId, refresh.DatasetId)
                 .FirstOrDefault(e => wanted.Contains(e.Text("requestId") ?? string.Empty));
             var status = entry?.Str("status");
