@@ -1092,6 +1092,93 @@ def notebook_diff_cases() -> list[dict[str, Any]]:
         nbpp.which = real_which
 
 
+def _b64(raw: bytes) -> str:
+    return base64.b64encode(raw).decode("ascii")
+
+
+DATAFLOW_META = {
+    "formatVersion": "202502",
+    "name": "Sales",
+    "queryGroups": [],
+    "queriesMetadata": {"Q1": {"queryId": "1", "loadEnabled": True}},
+    "connections": [],
+}
+
+
+def dataflow_diff_cases() -> list[dict[str, Any]]:
+    """Dataflow Gen2 diff text (sorted JSON, BOM/CRLF, invalid JSON) and unified diffs."""
+    from fabric_tools.dataflow.compare import _diff_texts
+    from fabric_tools.dataflow.definition import payloads_to_diff_text
+
+    tricky = {
+        "zeta": 1.0,
+        "alpha": [1, 2.5, 1e20, -0.0001, True, None],
+        "Beta": {"é": "ünïcode ✓", "a": {"z": 1, "b": "\\u2028 tab\t"}},
+        "big": 12345678901234567890,
+        "_": "",
+    }
+    payload_sets: list[tuple[str, dict[str, bytes]]] = [
+        (
+            "basic",
+            {
+                "queryMetadata.json": json.dumps(DATAFLOW_META).encode(),
+                "mashup.pq": b"section Section1;\nshared Q1 = 1;\n",
+            },
+        ),
+        (
+            "sorted json, bom, crlf, no trailing newline",
+            {
+                "queryMetadata.json": b"\xef\xbb\xbf" + json.dumps(tricky).encode(),
+                "mashup.pq": b"section Section1;\r\nshared Q1 = 1;\rshared Q2 = 2;",
+                ".platform": json.dumps(
+                    {"metadata": {"type": "Dataflow"}, "config": {"logicalId": "x"}}
+                ).encode(),
+                "Transform.mdf": b'{"b": 2, "a": 1}',
+                "Bad.mdf": b"{not json",
+                "Upper.JSON": b'[3, {"y": 1, "x": 2}]',
+            },
+        ),
+        (
+            "empty parts",
+            {"queryMetadata.json": b"{}", "mashup.pq": b"", "a.json": b"  "},
+        ),
+    ]
+    texts = []
+    for name, payloads in payload_sets:
+        texts.append(
+            {
+                "name": name,
+                "payloads": {k: _b64(v) for k, v in payloads.items()},
+                "text": payloads_to_diff_text(payloads),
+            }
+        )
+    left = texts[0]["text"]
+    right = left.replace("shared Q1 = 1;", "shared Q1 = 2;\nshared Q3 = 3;")
+    diffs = []
+    for name, a, b in [
+        ("change", left, right),
+        ("identical", left, left),
+        ("other set", left, texts[1]["text"]),
+    ]:
+        result = _diff_texts(
+            "hdr",
+            left_text=a,
+            right_text=b,
+            left_label="remote:ws:item",
+            right_label="local:C:\\x\\Sales.Dataflow",
+        )
+        diffs.append(
+            {
+                "name": name,
+                "left": a,
+                "right": b,
+                "identical": result.identical,
+                "diff": result.diff_text,
+            }
+        )
+    return [{"texts": texts, "diffs": diffs}]
+
+
 def build_all() -> dict[str, str]:
     """Return fixture file path (relative to ``fixtures/``) → text (LF newlines)."""
     pack_text, inspect_line = manifest_fixture()
@@ -1106,6 +1193,7 @@ def build_all() -> dict[str, str]:
         ),
         "difflib/cases.json": _dump(difflib_cases()),
         "notebook/diff_cases.json": _dump(notebook_diff_cases()),
+        "dataflow/diff_cases.json": _dump(dataflow_diff_cases()[0]),
         "endpoint/cases.json": _dump(
             {"workspaceId": ENDPOINT_WORKSPACE, "cases": endpoint_cases()}
         ),

@@ -12,11 +12,11 @@ namespace FabricTools.Compat;
 /// </summary>
 public static class PyJson
 {
-    /// <summary><c>json.dumps(node, indent=indent, ensure_ascii=False)</c>.</summary>
-    public static string Dumps(JsonNode? node, int indent = 2)
+    /// <summary><c>json.dumps(node, indent=indent, ensure_ascii=False, sort_keys=sortKeys)</c>.</summary>
+    public static string Dumps(JsonNode? node, int indent = 2, bool sortKeys = false)
     {
         var sb = new StringBuilder();
-        Write(sb, node, indent, 0);
+        Write(sb, node, indent, 0, sortKeys);
         return sb.ToString();
     }
 
@@ -24,7 +24,7 @@ public static class PyJson
     public static string DumpsCompact(JsonNode? node)
     {
         var sb = new StringBuilder();
-        Write(sb, node, null, 0);
+        Write(sb, node, null, 0, sortKeys: false);
         return sb.ToString();
     }
 
@@ -88,7 +88,7 @@ public static class PyJson
         return string.Create(CultureInfo.InvariantCulture, $"{sign}{digits[0]}{frac}e{expSign}{Math.Abs(sci):00}");
     }
 
-    private static void Write(StringBuilder sb, JsonNode? node, int? indent, int level)
+    private static void Write(StringBuilder sb, JsonNode? node, int? indent, int level, bool sortKeys)
     {
         switch (node)
         {
@@ -104,13 +104,15 @@ public static class PyJson
 
                 sb.Append('{');
                 var firstKey = true;
-                foreach (var (key, value) in obj)
+                // Python sort_keys orders by code point.
+                IEnumerable<KeyValuePair<string, JsonNode?>> entries = sortKeys ? obj.OrderBy(e => e.Key, PyText.Comparer) : obj;
+                foreach (var (key, value) in entries)
                 {
                     Separator(sb, firstKey, indent, level + 1);
                     firstKey = false;
                     WriteString(sb, key);
                     sb.Append(": ");
-                    Write(sb, value, indent, level + 1);
+                    Write(sb, value, indent, level + 1, sortKeys);
                 }
 
                 Close(sb, indent, level);
@@ -127,7 +129,7 @@ public static class PyJson
                 for (var i = 0; i < arr.Count; i++)
                 {
                     Separator(sb, i == 0, indent, level + 1);
-                    Write(sb, arr[i], indent, level + 1);
+                    Write(sb, arr[i], indent, level + 1, sortKeys);
                 }
 
                 Close(sb, indent, level);
