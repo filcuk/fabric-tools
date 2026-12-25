@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FabricTools.Clients;
@@ -27,6 +28,9 @@ public static class UpdateCheck
 {
     public const string ReleasesUrl = "https://api.github.com/repos/filcuk/fabric-tools/releases";
     public const string ReleaseExeName = "fabric-tools.exe";
+
+    /// <summary>Preferred download: the exe zipped, about 40% of its size.</summary>
+    public const string ReleaseZipName = "fabric-tools.zip";
 
     private const string NoReleases = "no GitHub releases found for filcuk/fabric-tools";
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(5);
@@ -95,11 +99,48 @@ public static class UpdateCheck
                 Text(r.Release["html_url"]),
                 r.Tag,
                 IsTrue(r.Release["prerelease"]),
-                (r.Release["assets"] as JsonArray)?.OfType<JsonObject>()
-                    .Where(a => Text(a["name"]) == ReleaseExeName)
-                    .Select(a => Text(a["browser_download_url"]))
-                    .FirstOrDefault(url => url is not null)))
+                AssetUrl(r.Release, ReleaseZipName) ?? AssetUrl(r.Release, ReleaseExeName)))
             .FirstOrDefault() ?? throw new UpdateCheckException(NoReleases);
+
+    private static string? AssetUrl(JsonObject release, string name) =>
+        (release["assets"] as JsonArray)?.OfType<JsonObject>()
+            .Where(a => Text(a["name"]) == name)
+            .Select(a => Text(a["browser_download_url"]))
+            .FirstOrDefault(url => url is not null);
+
+    /// <summary>Download the release exe to <paramref name="exe"/>, unpacking it when the asset is a zip.</summary>
+    public static void DownloadExe(string url, string exe, HttpMessageHandler? handler = null, Action<int>? percent = null)
+    {
+        if (!url.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            Download(url, exe, handler, percent);
+            return;
+        }
+
+        var zip = Path.ChangeExtension(exe, ".zip");
+        var partial = exe + ".partial";
+        try
+        {
+            Download(url, zip, handler, percent);
+            using (var archive = ZipFile.OpenRead(zip))
+            {
+                var entry = archive.GetEntry(ReleaseExeName)
+                    ?? throw new UpdateCheckException($"the downloaded zip has no {ReleaseExeName}");
+                entry.ExtractToFile(partial, overwrite: true);
+            }
+
+            File.Move(partial, exe, overwrite: true);
+        }
+        catch (Exception exc) when (exc is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            throw new UpdateCheckException($"failed to unzip download: {exc.Message}", exc);
+        }
+        finally
+        {
+            FileTree.TryDelete(partial);
+            FileTree.TryDelete(zip);
+        }
+    }
 
     /// <summary>Stream a release asset to <paramref name="destination"/>, which is replaced only when the download is complete.</summary>
     public static void Download(string url, string destination, HttpMessageHandler? handler = null, Action<int>? percent = null)

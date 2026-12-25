@@ -130,7 +130,7 @@ public static class SetupCommands
 
         if (result.AssetUrl is null)
         {
-            throw new SetupException($"Release {result.TagName} has no {UpdateCheck.ReleaseExeName} download asset.");
+            throw new SetupException($"Release {result.TagName} has no {UpdateCheck.ReleaseZipName} or {UpdateCheck.ReleaseExeName} download asset.");
         }
 
         var label = result.TagName + (result.Prerelease ? " [pre-release]" : string.Empty);
@@ -138,7 +138,7 @@ public static class SetupCommands
         var exe = Path.Combine(installer.Paths.Update, SetupPaths.ExeName);
         using (ActivityStatus.Busy(ActivityStatus.StatusDetail("setup", "downloading", result.TagName)))
         {
-            UpdateCheck.Download(result.AssetUrl, exe, context.Http, percent => ActivityStatus.SetPercent(percent));
+            UpdateCheck.DownloadExe(result.AssetUrl, exe, context.Http, percent => ActivityStatus.SetPercent(percent));
         }
 
         installer.ScheduleInstall(exe);

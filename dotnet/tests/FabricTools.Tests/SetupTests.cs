@@ -55,6 +55,29 @@ public sealed class SetupTests : IDisposable
             : [],
     };
 
+    private static JsonObject ZipRelease(string tag)
+    {
+        var release = Release(tag);
+        release["assets"]!.AsArray().Add(new JsonObject
+        {
+            ["name"] = "fabric-tools.zip",
+            ["browser_download_url"] = "https://example/fabric-tools.zip",
+        });
+        return release;
+    }
+
+    private static byte[] Zip(string entryName)
+    {
+        using var buffer = new MemoryStream();
+        using (var archive = new System.IO.Compression.ZipArchive(buffer, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using var entry = archive.CreateEntry(entryName).Open();
+            entry.Write("zipped exe"u8);
+        }
+
+        return buffer.ToArray();
+    }
+
     private static MockHttp GitHub(params JsonObject[] releases) => new(request =>
         request.Path.EndsWith("/releases", StringComparison.Ordinal)
             ? MockHttp.Respond(200, new JsonArray([.. releases.Select(r => r.DeepClone())]))
@@ -132,6 +155,21 @@ public sealed class SetupTests : IDisposable
         Assert.Equal("release exe", File.ReadAllText(target));
         Assert.Equal([100], seen);
         Assert.Single(Directory.GetFiles(Path.GetDirectoryName(target)!));
+    }
+
+    [Fact]
+    public void ZipIsPreferredAndUnpacked()
+    {
+        Assert.Equal("https://example/fabric-tools.zip", UpdateCheck.Check("0.2.0", GitHub(ZipRelease("v0.3.0"))).AssetUrl);
+
+        var target = _tmp.Write("dl/fabric-tools.exe", "old");
+        void Get(byte[] body) => UpdateCheck.DownloadExe("https://example/fabric-tools.zip", target, new MockHttp(_ => MockHttp.Bytes(200, body)));
+        Assert.Contains("failed to unzip", Assert.Throws<UpdateCheckException>(() => Get("not a zip"u8.ToArray())).Message, StringComparison.Ordinal);
+        Assert.Contains("has no fabric-tools.exe", Assert.Throws<UpdateCheckException>(() => Get(Zip("other.exe"))).Message, StringComparison.Ordinal);
+        Assert.Equal("old", File.ReadAllText(target));
+        Get(Zip("fabric-tools.exe"));
+        Assert.Equal("zipped exe", File.ReadAllText(target));
+        Assert.Equal([target], Directory.GetFiles(Path.GetDirectoryName(target)!));
     }
 
     [Fact]

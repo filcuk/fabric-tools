@@ -2,8 +2,9 @@
 # Usage (from repo root):
 #   powershell -ExecutionPolicy Bypass -File .\scripts\build_exe_dotnet.ps1
 #
-# Final artifact:
+# Final artifacts:
 #   dist\dotnet\fabric-tools.exe
+#   dist\dotnet\fabric-tools.zip (the same exe, for release downloads)
 #
 # Kept apart from the Python build's dist\fabric-tools.exe until the cutover.
 
@@ -17,6 +18,7 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $RepoRoot "dotnet\src\FabricTools.Cli\FabricTools.Cli.csproj"
 $PublishDir = Join-Path $RepoRoot "dist\dotnet"
 $Exe = Join-Path $PublishDir "fabric-tools.exe"
+$Zip = Join-Path $PublishDir "fabric-tools.zip"
 
 if (Test-Path $PublishDir) {
     Remove-Item -Recurse -Force $PublishDir
@@ -45,5 +47,9 @@ if (-not $SkipSmoke) {
     }
 }
 
-$SizeMb = [math]::Round((Get-Item $Exe).Length / 1MB, 1)
-Write-Host "Built $Exe ($SizeMb MB)"
+Compress-Archive -Path $Exe -DestinationPath $Zip -CompressionLevel Optimal
+
+foreach ($File in $Exe, $Zip) {
+    $SizeMb = [math]::Round((Get-Item $File).Length / 1MB, 1)
+    Write-Host "Built $File ($SizeMb MB)"
+}

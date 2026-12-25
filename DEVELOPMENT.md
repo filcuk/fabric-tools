@@ -109,6 +109,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_exe_dotnet.ps1
 .\dist\dotnet\fabric-tools.exe --version
 ```
 
+The exe is precompiled and uncompressed (about 150 MB) because that starts about twice as fast. The script also writes `dist/dotnet/fabric-tools.zip` for the release download.
+
+Attach **both** files to a release while Python versions (0.7.0 and older) are still in use: their `setup update` only looks for `fabric-tools.exe`.
+
 Notes:
 
 - Projects: `src/FabricTools.Core` (logic, mirrors `src/fabric_tools/`), `src/FabricTools.Cli` (System.CommandLine surface only), `tests/FabricTools.Tests` (xUnit)
