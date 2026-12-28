@@ -319,7 +319,7 @@ public static class SemanticModelRoleSync
                 Echo.Line($"{where}: {result.Message}", Palette.Ok);
                 if (result.Roles.Count > 0)
                 {
-                    Echo.Line(PyJson.Dumps(new JsonObject { ["roles"] = new JsonArray([.. result.Roles]) }));
+                    Echo.Line(PyJson.Dumps(RoleJson.Document(result.Roles)));
                 }
 
                 continue;

@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using FabricTools.Xmla;
 using Microsoft.AnalysisServices.Tabular;
 using AccessToken = Microsoft.AnalysisServices.AccessToken;
@@ -109,18 +108,28 @@ public sealed class TomRoleClient : IXmlaRoleClient
     private static string Required(string? value, string field) =>
         string.IsNullOrWhiteSpace(value) ? throw new XmlaRolesException($"Missing {field}.", "invalid_request") : value;
 
-    private static JsonObject Snapshot(ModelRole role) => new()
-    {
-        ["name"] = role.Name,
-        ["description"] = role.Description,
-        ["members"] = new JsonArray([.. role.Members.Select(member => new JsonObject
-        {
-            ["memberName"] = member.MemberName,
-            ["memberId"] = member.MemberID,
-            ["identityProvider"] = (member as ExternalModelRoleMember)?.IdentityProvider ?? string.Empty,
-            ["memberType"] = (member as ExternalModelRoleMember)?.MemberType.ToString() ?? string.Empty,
-        })]),
-    };
+    private static RoleSpec Snapshot(ModelRole role) => new(
+        role.Name,
+        role.Description,
+        Enum.Parse<ModelAccess>(role.ModelPermission.ToString()),
+        [.. role.TablePermissions.OrderBy(t => t.Table?.Name, StringComparer.OrdinalIgnoreCase).Select(Snapshot)],
+        [.. role.Members.Select(member => new MemberSpec(
+            member.MemberName,
+            member.MemberID,
+            (member as ExternalModelRoleMember)?.IdentityProvider ?? string.Empty,
+            (member as ExternalModelRoleMember)?.MemberType.ToString() ?? string.Empty))]);
+
+    private static TablePermissionSpec Snapshot(TablePermission table) => new(
+        table.Table?.Name ?? table.Name,
+        string.IsNullOrWhiteSpace(table.FilterExpression) ? null : table.FilterExpression,
+        Metadata(table.MetadataPermission),
+        [.. table.ColumnPermissions
+            .OrderBy(c => c.Column?.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(c => new ColumnPermissionSpec(c.Column?.Name ?? c.Name, Metadata(c.MetadataPermission)))]);
+
+    /// <summary>TOM and Core use the same names; parse by name so a reordered TOM enum cannot shift values.</summary>
+    private static MetadataAccess Metadata(MetadataPermission value) =>
+        Enum.Parse<MetadataAccess>(value.ToString());
 
     /// <summary>Best-effort: a failed disconnect must not turn a completed change into an error.</summary>
     private static void Disconnect(Server server)

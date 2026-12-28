@@ -37,7 +37,7 @@ public class SemanticModelRoleTests
             Requests.Add(request);
             enterStage(XmlaStages.Connecting);
             return handler?.Invoke(request, enterStage)
-                ?? new XmlaRolesResult(true, "Done.", [new JsonObject { ["name"] = "Readers", ["members"] = new JsonArray() }]);
+                ?? new XmlaRolesResult(true, "Done.", [new RoleSpec("Readers", Members: [])]);
         }
     }
 
@@ -274,6 +274,34 @@ public class SemanticModelRoleTests
         Assert.Contains("Sales (2222222) in Dev (1111111): Done.", scope.Out.Output, StringComparison.Ordinal);
         Assert.Contains("\"roles\": [", scope.Out.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("secret-token", scope.Out.Output + scope.Err.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ListPrintsPermissionsFiltersAndObjectSecurity()
+    {
+        using var scope = new ConsoleScope();
+        var role = new RoleSpec(
+            "Sales UK",
+            "UK rows only",
+            ModelAccess.Read,
+            [
+                new TablePermissionSpec("Region", "[Country] = \"UK\""),
+                new TablePermissionSpec("Salary", MetadataPermission: MetadataAccess.None),
+                new TablePermissionSpec("Employee", Columns: [new ColumnPermissionSpec("Email", MetadataAccess.None)]),
+            ],
+            [new MemberSpec("ann@contoso.com", "id-1", "AzureAD", "Auto")]);
+        Assert.Equal(ExitCodes.Ok, Run(new FakeRoles((_, _) => new XmlaRolesResult(false, "Listed 1 role(s).", [role])), XmlaRoleAction.List));
+
+        var json = scope.Out.Output[scope.Out.Output.IndexOf('{', StringComparison.Ordinal)..];
+        var printed = Assert.Single(RoleJson.FromDocument(JsonNode.Parse(json)));
+        Assert.Equal(role.Name, printed.Name);
+        Assert.Equal(role.Tables, printed.Tables);
+        Assert.Equal(role.Members, printed.Members);
+        Assert.Contains("\"modelPermission\": \"Read\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"filterExpression\": \"[Country] = \\\"UK\\\"\"", json, StringComparison.Ordinal);
+        Assert.True(
+            json.IndexOf("\"members\"", StringComparison.Ordinal) < json.IndexOf("\"modelPermission\"", StringComparison.Ordinal),
+            "existing keys keep their place; new keys come after");
     }
 
     [Fact]

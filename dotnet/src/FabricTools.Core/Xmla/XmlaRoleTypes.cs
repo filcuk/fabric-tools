@@ -1,5 +1,3 @@
-using System.Text.Json.Nodes;
-
 namespace FabricTools.Xmla;
 
 /// <summary>Role-membership operation on one semantic model.</summary>
@@ -21,8 +19,8 @@ public sealed class XmlaRolesException(string message, string? code = null, stri
     public string? Stage { get; } = stage;
 }
 
-/// <summary>Successful role operation; <paramref name="Roles"/> are JSON snapshots for the <c>{"roles": …}</c> output.</summary>
-public sealed record XmlaRolesResult(bool Changed, string Message, IReadOnlyList<JsonObject> Roles);
+/// <summary>Successful role operation; <paramref name="Roles"/> are printed as <c>{"roles": …}</c> (see <see cref="RoleJson"/>).</summary>
+public sealed record XmlaRolesResult(bool Changed, string Message, IReadOnlyList<RoleSpec> Roles);
 
 /// <summary>One resolved role operation. A class, not a record: a generated <c>ToString</c> would include the token.</summary>
 public sealed class XmlaRolesRequest
