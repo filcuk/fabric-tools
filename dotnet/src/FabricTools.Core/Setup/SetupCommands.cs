@@ -26,7 +26,9 @@ public static class SetupCommands
 
     public static int Install(SetupContext context) => Run(context, "install", () =>
     {
-        var result = context.MakeInstaller().Install();
+        var installer = context.MakeInstaller();
+        EnsureNotWinget(installer, "it is already on your PATH; update with: " + WingetInstall.Upgrade);
+        var result = installer.Install();
         Echo.Line($"Installed launcher: {result.Launcher}", Palette.Ok);
         Echo.Line($"Install directory: {result.Directory}");
         if (result.PathChanged)
@@ -54,7 +56,9 @@ public static class SetupCommands
 
     public static int Uninstall(SetupContext context, bool keepFiles) => Run(context, "uninstall", () =>
     {
-        var result = context.MakeInstaller().Uninstall(deleteFiles: !keepFiles);
+        var installer = context.MakeInstaller();
+        EnsureNotWinget(installer, "remove it with: " + WingetInstall.Uninstall);
+        var result = installer.Uninstall(deleteFiles: !keepFiles);
         if (result.PathChanged)
         {
             Echo.Line("Removed install directory from your user PATH.", Palette.Ok);
@@ -119,6 +123,7 @@ public static class SetupCommands
     public static int Update(SetupContext context, bool silent) => Run(context, "update", () =>
     {
         var installer = context.MakeInstaller();
+        EnsureNotWinget(installer, "update with: " + WingetInstall.Upgrade);
         var result = Check(context);
         context.SaveCheck(result);
         if (!result.UpdateAvailable)
@@ -225,6 +230,7 @@ public static class SetupCommands
     {
         var (state, style) = status.State switch
         {
+            InstallState.Installed when status.Winget => ("installed (winget)", Palette.Ok),
             InstallState.Installed => ("installed", Palette.Ok),
             InstallState.Incomplete => ("incomplete", Palette.Warn),
             _ => ("not installed", Palette.Error),
@@ -250,6 +256,15 @@ public static class SetupCommands
         }
 
         return lines;
+    }
+
+    /// <summary>A winget install must stay winget's: a second copy from <c>setup</c> would shadow it on PATH.</summary>
+    private static void EnsureNotWinget(Installer installer, string hint)
+    {
+        if (installer.ManagedByWinget)
+        {
+            throw new SetupException($"This fabric-tools was installed by winget; {hint}");
+        }
     }
 
     private static void PrintLines(List<string> lines) => lines.ForEach(line => Echo.Markup(line));

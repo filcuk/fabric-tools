@@ -61,10 +61,21 @@ dotnet run scripts/cli_map/cli_map.cs    # → dist/cli-map.html (optional outpu
    ```
 
 3. [`.github/workflows/release.yml`](.github/workflows/release.yml) tests and builds that commit, then attaches `fabric-tools.zip` and `fabric-tools.exe` to a **draft** pre-release. If the release already exists, it only replaces the files.
-4. Review the notes and publish the draft.
+4. Review the notes and publish the draft. Publishing starts [`.github/workflows/winget.yml`](.github/workflows/winget.yml) (below).
 5. Point the `latest` tag at the release (below) and replace the files on the `latest` release too.
 
+Never replace the files of a published `v*` release: winget pins the SHA256 of its `fabric-tools.zip`, so a new file breaks `winget install` for that version. Fix it with a new version instead.
+
 Keep attaching both files while Python versions (0.7.0 and older) are in use: their `setup update` only looks for `fabric-tools.exe`.
+
+### winget
+
+The package is `filcuk.fabric-tools` in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs): the release `fabric-tools.zip` with `fabric-tools.exe` as a portable command.
+
+- Publishing a `v*` release runs `winget.yml`, which calls `wingetcreate update` with the versioned zip URL and opens a winget-pkgs PR. Microsoft's validation and review take hours to days; until it merges, `winget upgrade` does not see the version.
+- It needs the `WINGET_TOKEN` repository secret: a classic personal access token with the `public_repo` scope.
+- To retry a failed run, start the workflow by hand (Actions → winget → Run workflow) with the tag.
+- `wingetcreate update` needs an existing package; the first version was submitted by hand with `wingetcreate submit`.
 
 ### Point the `latest` tag
 
