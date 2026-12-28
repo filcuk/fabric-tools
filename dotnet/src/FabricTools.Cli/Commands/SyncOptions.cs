@@ -103,6 +103,10 @@ internal static class SyncOptions
 
     public static readonly string NotifyHelp = OptionHelp("Show a Windows notification when everything has finished.");
 
+    public static readonly string ParameterJobHelp = OptionHelp(
+        "Job parameter as name=value or name:type=value (type: string, int, float, bool; default string). " +
+        "Repeatable; one parameter per flag; applies to every target.");
+
     public static readonly string JobWatchHelp = OptionHelp(
         "Watch only this run (id from history or --no-wait); needs exactly one target. Default: every run in progress.");
 

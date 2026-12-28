@@ -24,7 +24,7 @@ public sealed class PackRequest
 
     public bool IncludeSchedules { get; init; }
 
-    public bool Independent { get; init; }
+    public bool ExcludeModel { get; init; }
 
     public Func<string, string?>? GetEnv { get; init; }
 }
@@ -66,7 +66,7 @@ public static class PackRunner
 
         var saved = pack;
         var failed = false;
-        var options = new KindOptions(req.Publish, req.IncludeSchedules, req.Independent);
+        var options = new KindOptions(req.Publish, req.IncludeSchedules, req.ExcludeModel);
         foreach (var (kind, entries) in groups)
         {
             Echo.Line($"pack {req.Mode.ToWord()}: {kind} ({entries.Count} entr{(entries.Count == 1 ? "y" : "ies")})", Palette.Ok);
@@ -123,9 +123,9 @@ public static class PackRunner
             throw SyncCommon.ExitError("--include-schedules / -i is only valid with download/deploy/compare");
         }
 
-        if (req.Mode == CommandMode.Delete && req.Independent)
+        if (req.Mode == CommandMode.Delete && req.ExcludeModel)
         {
-            throw SyncCommon.ExitError("--independent / -i is only valid with download/deploy/compare");
+            throw SyncCommon.ExitError("--exclude-model / -e is only valid with download/deploy/compare");
         }
     }
 

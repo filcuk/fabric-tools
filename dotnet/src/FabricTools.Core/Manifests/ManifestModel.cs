@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace FabricTools.Manifests;
 
 /// <summary>Invalid or unusable deployment manifest.</summary>
@@ -40,9 +42,16 @@ public static class ManifestKinds
     /// <summary>Kinds that honour remap path refs / CLI <c>--remap</c>.</summary>
     public static readonly IReadOnlySet<string> RemapKinds =
         new HashSet<string>([Notebook, Dataflow, Pipeline, Udf], StringComparer.Ordinal);
+
+    /// <summary>Kinds whose entries may store run <c>parameters</c>.</summary>
+    public static readonly IReadOnlySet<string> ParameterKinds =
+        new HashSet<string>([Notebook, Pipeline], StringComparer.Ordinal);
 }
 
-/// <summary>One pack entry. <see cref="File"/> and <see cref="Remap"/> are absolute once loaded.</summary>
+/// <summary>
+/// One pack entry. <see cref="File"/> and <see cref="Remap"/> are absolute once loaded; <see cref="Parameters"/> are the
+/// run parameters (<c>notebook run</c> / <c>pipeline run</c> with <c>-m</c>).
+/// </summary>
 public sealed record ManifestEntry(
     string Kind,
     string WorkspaceId,
@@ -52,7 +61,8 @@ public sealed record ManifestEntry(
     string? OriginWorkspaceId = null,
     string? OriginItemId = null,
     string? SemanticModelId = null,
-    string? Remap = null)
+    string? Remap = null,
+    JsonObject? Parameters = null)
 {
     public bool HasFile => File is not null;
 

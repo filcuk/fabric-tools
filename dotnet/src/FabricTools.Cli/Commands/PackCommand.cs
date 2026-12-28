@@ -37,7 +37,7 @@ internal static class PackCommand
         var remap = Remap(GuidRemapHelp + " Overrides pack/entry remap path refs for this run.");
         var publish = Flag("--publish", "-p", OptionHelp("After dataflow create/update, run Apply Changes."));
         var schedules = Flag("--include-schedules", "-i", OptionHelp("Include pipeline .schedules when present in the pack."));
-        var independent = Flag("--independent", null, OptionHelp("Report-only (do not join semantic model)."));
+        var excludeModel = Flag("--exclude-model", "-e", OptionHelp("Report-only (do not join semantic model)."));
 
         var command = new Command(mode.ToWord(), description) { manifest };
         if (mode != CommandMode.Compare)
@@ -55,7 +55,7 @@ internal static class PackCommand
         if (mode != CommandMode.Delete)
         {
             command.Options.Add(schedules);
-            command.Options.Add(independent);
+            command.Options.Add(excludeModel);
         }
 
         bool Given(ParseResult parse, Option<bool> option) => command.Options.Contains(option) && parse.GetValue(option);
@@ -69,7 +69,7 @@ internal static class PackCommand
                 RemapValues = mode == CommandMode.Deploy ? Values(parse, remap) : null,
                 Publish = Given(parse, publish),
                 IncludeSchedules = Given(parse, schedules),
-                Independent = Given(parse, independent),
+                ExcludeModel = Given(parse, excludeModel),
                 GetEnv = GetEnv,
             },
             MakeClient,

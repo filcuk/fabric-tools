@@ -73,13 +73,13 @@ internal static class SemanticModelCommand
         var filter = Filter();
         var silent = Silent();
         var dryRun = DryRun(DryRunDeployHelp);
-        var independent = Flag(
-            "--independent",
-            "-i",
+        var excludeReport = Flag(
+            "--exclude-report",
+            "-e",
             OptionHelp("Model-only when the source also packages a report (reserved for thick .pbix skipReport; no-op for folders today)."));
         var command = new Command("deploy", "Deploy semantic model definition(s) (create or overwrite).")
         {
-            target, origin, name, manifest, filter, silent, dryRun, independent,
+            target, origin, name, manifest, filter, silent, dryRun, excludeReport,
         };
         command.SetAction(parse => Run(
             new SyncRequest
@@ -94,7 +94,7 @@ internal static class SemanticModelCommand
                 Names = Values(parse, name),
                 Manifest = parse.GetValue(manifest),
             },
-            parse.GetValue(independent)));
+            parse.GetValue(excludeReport)));
         return command;
     }
 
@@ -205,6 +205,6 @@ internal static class SemanticModelCommand
         return command;
     }
 
-    private static int Run(SyncRequest request, bool independent = false) =>
-        SemanticModelSync.RunSemanticModelCommand(request, independent, MakeClient, MakePowerBi);
+    private static int Run(SyncRequest request, bool excludeReport = false) =>
+        SemanticModelSync.RunSemanticModelCommand(request, excludeReport, MakeClient, MakePowerBi);
 }

@@ -5,7 +5,7 @@ using FabricTools.Sync.Kinds;
 namespace FabricTools.Sync;
 
 /// <summary>Options that only some kinds have.</summary>
-public sealed record KindOptions(bool Publish = false, bool IncludeSchedules = false, bool Independent = false, bool IgnoreOutputs = false);
+public sealed record KindOptions(bool Publish = false, bool IncludeSchedules = false, bool ExcludeModel = false, bool IgnoreOutputs = false);
 
 /// <summary>Kind name → sync runner, for frontends that choose the kind at run time (pack, interactive).</summary>
 public static class KindRunners
@@ -22,7 +22,7 @@ public static class KindRunners
             ManifestKinds.Pipeline => PipelineSync.RunPipelineCommand(request, options.IncludeSchedules, fabric),
             ManifestKinds.Udf => UdfSync.RunUdfCommand(request, fabric),
             ManifestKinds.SemanticModel => SemanticModelSync.RunSemanticModelCommand(request, makeClient: fabric, makePowerBi: powerBi),
-            ManifestKinds.Report => ReportSync.RunReportCommand(request, options.Independent, fabric, powerBi),
+            ManifestKinds.Report => ReportSync.RunReportCommand(request, options.ExcludeModel, fabric, powerBi),
             ManifestKinds.PaginatedReport => PaginatedReportSync.RunPaginatedReportCommand(request, powerBi),
             _ => throw new ManifestException($"unsupported entry kind '{kind}'"),
         };

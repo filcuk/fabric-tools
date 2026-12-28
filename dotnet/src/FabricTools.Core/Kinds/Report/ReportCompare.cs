@@ -12,13 +12,13 @@ namespace FabricTools.Kinds.Report;
 public static class ReportCompare
 {
     /// <summary>
-    /// Diff a target report against a local folder or another remote. Unless <paramref name="independent"/>, also compares a
+    /// Diff a target report against a local folder or another remote. Unless <paramref name="excludeModel"/>, also compares a
     /// packable local (or origin-bound) semantic model using the same bind resolution as download.
     /// </summary>
     public static List<CompareResult> Compare(
         FabricClient client,
         WorkItem item,
-        bool independent = false,
+        bool excludeModel = false,
         bool silent = false,
         PowerBiClient? powerBi = null,
         Func<PowerBiClient>? makePowerBi = null,
@@ -58,12 +58,12 @@ public static class ReportCompare
         makePowerBi ??= ReportOps.DefaultPowerBi;
         cache ??= new Dictionary<string, JsonObject>(StringComparer.Ordinal);
         var name = ItemNames.ItemDisplayName(client, target);
-        if (progress is not null && !independent)
+        if (progress is not null && !excludeModel)
         {
             ActivityStatus.Update(ActivityStatus.StatusDetail("report", "checking", name));
         }
 
-        var (willJoinModel, warnDetail) = JoinPreflight(client, item, independent, powerBi, makePowerBi, cache);
+        var (willJoinModel, warnDetail) = JoinPreflight(client, item, excludeModel, powerBi, makePowerBi, cache);
         if (willJoinModel)
         {
             progress?.PlanExtra(1);
@@ -94,7 +94,7 @@ public static class ReportCompare
 
             var (originResult, fetchedOrigin, fetchedTarget) = OriginToTarget(client, item, originDef, targetDef);
             var results = new List<CompareResult> { originResult };
-            if (!independent && originResult is { Ok: true, Error: null })
+            if (!excludeModel && originResult is { Ok: true, Error: null })
             {
                 results.AddRange(JoinedOriginModelResults(
                     client, item, results, fetchedOrigin, fetchedTarget, powerBi, makePowerBi, progress, silent, willJoinModel));
@@ -110,7 +110,7 @@ public static class ReportCompare
         cache.TryGetValue($"{target.WorkspaceId}:{target.ItemId}", out var remoteDef);
         var (fileResult, remoteDefinition) = FileToTarget(client, item, remoteDef);
         var fileResults = new List<CompareResult> { fileResult };
-        if (!independent && fileResult is { Ok: true, Error: null })
+        if (!excludeModel && fileResult is { Ok: true, Error: null })
         {
             fileResults.AddRange(JoinedFileModelResults(
                 client, item, fileResults, remoteDefinition, powerBi, makePowerBi, progress, silent, willJoinModel));
@@ -123,11 +123,11 @@ public static class ReportCompare
         return fileResults;
     }
 
-    /// <summary>Compare loop with a shared Power BI client (unless independent) and definition cache.</summary>
+    /// <summary>Compare loop with a shared Power BI client (unless excludeModel) and definition cache.</summary>
     public static List<CompareResult> RunCompareBatch(
         FabricClient client,
         IReadOnlyList<WorkItem> items,
-        bool independent = false,
+        bool excludeModel = false,
         bool silent = false,
         PowerBiClient? powerBi = null,
         Func<PowerBiClient>? makePowerBi = null)
@@ -137,7 +137,7 @@ public static class ReportCompare
         var total = items.Count(i => i.Target?.ItemId is not null && (i.File is null) != (i.Origin is null)
             && !(i.File is not null && ReportDefinition.IsPbix(i.File)));
         var progress = new BatchProgress(total);
-        var owned = powerBi is null && !independent ? makePowerBi() : null;
+        var owned = powerBi is null && !excludeModel ? makePowerBi() : null;
         try
         {
             owned?.EnsureAuthenticated();
@@ -145,7 +145,7 @@ public static class ReportCompare
             var results = new List<CompareResult>();
             foreach (var item in items)
             {
-                results.AddRange(Compare(client, item, independent, silent, pbi, makePowerBi, progress, cache));
+                results.AddRange(Compare(client, item, excludeModel, silent, pbi, makePowerBi, progress, cache));
             }
 
             return results;
@@ -157,10 +157,10 @@ public static class ReportCompare
     }
 
     private static (bool Join, string? Detail) JoinPreflight(
-        FabricClient client, WorkItem item, bool independent, PowerBiClient? powerBi, Func<PowerBiClient> makePowerBi, Dictionary<string, JsonObject> cache)
+        FabricClient client, WorkItem item, bool excludeModel, PowerBiClient? powerBi, Func<PowerBiClient> makePowerBi, Dictionary<string, JsonObject> cache)
     {
         var target = item.Target!;
-        if (independent)
+        if (excludeModel)
         {
             return (false, null);
         }

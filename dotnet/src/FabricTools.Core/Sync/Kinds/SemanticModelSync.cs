@@ -9,15 +9,15 @@ namespace FabricTools.Sync.Kinds;
 public static class SemanticModelSync
 {
     /// <summary>
-    /// Run download / deploy / compare / delete for semantic models. <paramref name="independent"/> is deploy-only and reserved
+    /// Run download / deploy / compare / delete for semantic models. <paramref name="excludeReport"/> is deploy-only and reserved
     /// for thick <c>.pbix</c> (no-op for folders); <paramref name="makePowerBi"/> lists bound reports for the confirm prompts.
     /// </summary>
     public static int RunSemanticModelCommand(
-        SyncRequest request, bool independent = false, Func<FabricClient>? makeClient = null, Func<PowerBiClient>? makePowerBi = null) =>
-        SyncOrchestrator.RunSyncCommand(BuildSpec(independent, makeClient, makePowerBi, request.GetEnv), request);
+        SyncRequest request, bool excludeReport = false, Func<FabricClient>? makeClient = null, Func<PowerBiClient>? makePowerBi = null) =>
+        SyncOrchestrator.RunSyncCommand(BuildSpec(excludeReport, makeClient, makePowerBi, request.GetEnv), request);
 
     internal static KindSpec<FabricClient> BuildSpec(
-        bool independent, Func<FabricClient>? makeClient, Func<PowerBiClient>? makePowerBi, Func<string, string?>? getEnv)
+        bool excludeReport, Func<FabricClient>? makeClient, Func<PowerBiClient>? makePowerBi, Func<string, string?>? getEnv)
     {
         var powerBi = makePowerBi ?? (() => new PowerBiClient());
         return new()
@@ -52,9 +52,9 @@ public static class SemanticModelSync
             RunDelete = (client, req) => SemanticModelOps.RunDeleteBatch(client, req.Items),
             ValidateFlags = req =>
             {
-                if (independent && req.Mode != CommandMode.Deploy)
+                if (excludeReport && req.Mode != CommandMode.Deploy)
                 {
-                    throw SyncCommon.ExitError("--independent / -i is only valid on semantic-model deploy (delete always follows service cascade).");
+                    throw SyncCommon.ExitError("--exclude-report / -e is only valid on semantic-model deploy (delete always follows service cascade).");
                 }
             },
             AfterResolve = req =>
@@ -63,7 +63,7 @@ public static class SemanticModelSync
                     && req.Items.Any(i => i.File is not null && Path.GetExtension(i.File).Equals(".pbix", StringComparison.OrdinalIgnoreCase)))
                 {
                     throw SyncCommon.ExitError(
-                        "semantic-model deploy from .pbix is not supported yet (folder *.SemanticModel only; PBIX skipReport via --independent comes with report support).");
+                        "semantic-model deploy from .pbix is not supported yet (folder *.SemanticModel only; PBIX skipReport via --exclude-report comes with report support).");
                 }
             },
         };

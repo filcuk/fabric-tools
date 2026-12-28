@@ -92,6 +92,9 @@ Notebooks and pipelines have `run`; dataflows (Gen2) and semantic models have `r
 # Refresh a semantic model and wait for it to finish (-w returns at once)
 fabric-tools semantic-model refresh -t <workspaceId>:<modelId>
 
+# Run a notebook with parameters (overrides its parameters cell; default type string)
+fabric-tools notebook run -t <workspaceId>:<notebookId> -p env=prod -p batch:int=500
+
 # Latest refresh of every model in a workspace
 fabric-tools semantic-model status -t <workspaceId>:*
 
@@ -101,6 +104,16 @@ fabric-tools pipeline history -t <workspaceId>:<pipelineId> -l 20
 # Wait for a refresh that is already running (add -j <jobId> to pick one)
 fabric-tools semantic-model watch -t <workspaceId>:<modelId>
 ```
+
+`-p` / `--parameter` takes `name=value` or `name:type=value` (`string`, `int`, `float`, `bool`), one per flag. Pipelines take values as their parameters are declared (including JSON for array / object parameters), so the type can be left out: `fabric-tools pipeline run -t <workspaceId>:<pipelineId> -p days=7 -p tables='["a","b"]'`.
+
+Notebook and pipeline entries in a `.ftdep` can keep their own parameters, used by `run -m` (a `-p` with the same name wins):
+
+```json
+{"kind": "pipeline", "workspaceId": "…", "itemId": "…", "file": "Load.DataPipeline", "parameters": {"days": 7, "tables": ["a", "b"]}}
+```
+
+Manifests are plain text, so do not store secrets in `parameters`.
 
 Add `--notify` to `run`, `refresh` or `watch` for a Windows notification when it finishes.
 

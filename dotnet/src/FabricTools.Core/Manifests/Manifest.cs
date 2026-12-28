@@ -240,7 +240,7 @@ public static class Manifest
     /// Build a v3 pack from effective work items (one entry kind). <paramref name="itemIdOverrides"/>
     /// (e.g. create results) replaces item ids where set; <paramref name="semanticModelIdOverrides"/>
     /// sets report <c>semanticModelId</c>; <paramref name="remap"/> is the pack default and
-    /// <paramref name="entryRemaps"/> per entry.
+    /// <paramref name="entryRemaps"/> per entry; <paramref name="entryParameters"/> keeps run parameters per entry.
     /// </summary>
     public static DeploymentManifest FromWorkItems(
         IReadOnlyList<WorkItem> items,
@@ -249,7 +249,8 @@ public static class Manifest
         IReadOnlyList<string?>? itemIdOverrides = null,
         IReadOnlyList<string?>? semanticModelIdOverrides = null,
         string? remap = null,
-        IReadOnlyList<string?>? entryRemaps = null)
+        IReadOnlyList<string?>? entryRemaps = null,
+        IReadOnlyList<JsonObject?>? entryParameters = null)
     {
         if (items.Count == 0)
         {
@@ -294,6 +295,13 @@ public static class Manifest
                 $"entry remap count ({remaps.Count}) must match work items ({items.Count})");
         }
 
+        var parameters = entryParameters?.ToList() ?? [.. Enumerable.Repeat<JsonObject?>(null, items.Count)];
+        if (parameters.Count != items.Count)
+        {
+            throw new ManifestException(
+                $"entry parameters count ({parameters.Count}) must match work items ({items.Count})");
+        }
+
         var packRemap = string.IsNullOrEmpty(remap) ? null : PyPath.Resolve(remap);
 
         var entries = new List<ManifestEntry>();
@@ -329,7 +337,8 @@ public static class Manifest
                 OriginWorkspaceId: item.Origin?.WorkspaceId,
                 OriginItemId: item.Origin?.ItemId,
                 SemanticModelId: smOverrides[i],
-                Remap: string.IsNullOrEmpty(remaps[i]) ? null : PyPath.Resolve(remaps[i]!)));
+                Remap: string.IsNullOrEmpty(remaps[i]) ? null : PyPath.Resolve(remaps[i]!),
+                Parameters: ManifestKinds.ParameterKinds.Contains(kind) ? parameters[i] : null));
         }
 
         return new DeploymentManifest(ManifestKinds.Pack, entries, SchemaVersionV3, packRemap);
@@ -543,10 +552,11 @@ public static class Manifest
             var namePart = !string.IsNullOrEmpty(entry.DisplayName) ? $", name={PyRepr.Str(entry.DisplayName)}" : string.Empty;
             var smPart = !string.IsNullOrEmpty(entry.SemanticModelId) ? $", semanticModelId={entry.SemanticModelId}" : string.Empty;
             var remapPart = entry.Remap is not null ? $", remap={DisplayFormat.FormatLocalPath(entry.Remap)}" : string.Empty;
+            var parametersPart = entry.Parameters is { Count: > 0 } ? $", parameters={string.Join(',', entry.Parameters.Select(p => p.Key))}" : string.Empty;
             var source = entry.HasOrigin
                 ? $"{entry.OriginWorkspaceId}:{entry.OriginItemId}"
                 : DisplayFormat.FormatLocalPath(entry.File!);
-            lines.Add($"  {i + 1}. [{entry.Kind}] {target} <- {source}{namePart}{smPart}{remapPart}");
+            lines.Add($"  {i + 1}. [{entry.Kind}] {target} <- {source}{namePart}{smPart}{remapPart}{parametersPart}");
         }
 
         return string.Join('\n', lines);
@@ -742,6 +752,7 @@ public static class Manifest
         }
 
         var remap = ParseOptionalPath(raw["remap"], baseDir, "remap", shown, index);
+        var parameters = ParseParameters(raw["parameters"], kind, shown, index);
 
         return new ManifestEntry(
             Kind: kind,
@@ -752,7 +763,46 @@ public static class Manifest
             OriginWorkspaceId: originWorkspaceId,
             OriginItemId: originItemId,
             SemanticModelId: semanticModelId,
-            Remap: remap);
+            Remap: remap,
+            Parameters: parameters);
+    }
+
+    /// <summary>
+    /// Optional <c>parameters</c> object: strings, numbers and booleans; pipeline entries also take arrays and objects.
+    /// Only on <see cref="ManifestKinds.ParameterKinds"/>.
+    /// </summary>
+    private static JsonObject? ParseParameters(JsonNode? node, string kind, string shown, int index)
+    {
+        if (node is null)
+        {
+            return null;
+        }
+
+        if (node is not JsonObject parameters)
+        {
+            throw new ManifestException($"entries[{index}].parameters must be an object in {shown}");
+        }
+
+        if (!ManifestKinds.ParameterKinds.Contains(kind))
+        {
+            throw new ManifestException(
+                $"entries[{index}].parameters is only allowed on notebook and pipeline entries (not {kind}) in {shown}");
+        }
+
+        foreach (var (name, value) in parameters)
+        {
+            var kindOfValue = value?.GetValueKind();
+            var allowed = kindOfValue is JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False
+                || (kind == ManifestKinds.Pipeline && kindOfValue is JsonValueKind.Array or JsonValueKind.Object);
+            if (name.Trim().Length == 0 || !allowed)
+            {
+                throw new ManifestException(
+                    $"entries[{index}].parameters.{name} must be a string, number or boolean"
+                    + (kind == ManifestKinds.Pipeline ? " (or an array / object)" : string.Empty) + $" in {shown}");
+            }
+        }
+
+        return parameters.Count == 0 ? null : parameters.DeepClone().AsObject();
     }
 
     /// <summary>
@@ -798,6 +848,11 @@ public static class Manifest
         if (entry.Remap is not null)
         {
             payload["remap"] = PathToStored(entry.Remap, baseDir);
+        }
+
+        if (entry.Parameters is { Count: > 0 })
+        {
+            payload["parameters"] = entry.Parameters.DeepClone();
         }
 
         return payload;

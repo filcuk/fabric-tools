@@ -11,8 +11,8 @@ namespace FabricTools.Sync;
 /// <summary>Target flags shared by run / refresh, <c>status</c> and <c>history</c>.</summary>
 public sealed record ItemJobSelection(IReadOnlyList<string>? TargetValues, string? Manifest, string? NameFilter);
 
-/// <summary>One resolved item with its display names.</summary>
-internal sealed record JobTarget(Target Target, string Name, string Workspace)
+/// <summary>One resolved item with its display names; <paramref name="Parameters"/> come from its <c>.ftdep</c> entry.</summary>
+internal sealed record JobTarget(Target Target, string Name, string Workspace, IReadOnlyList<JobParameter>? Parameters = null)
 {
     public string Where => $"{DisplayFormat.FormatItemRef(Name, Target.ItemId)} in {Workspace}";
 }
@@ -113,9 +113,31 @@ internal static class ItemJobTargets
             throw SyncCommon.ExitError(exc.Message);
         }
 
-        return !bundle.HasTargets || bundle.Items.Count == 0
-            ? throw SyncCommon.ExitError(MissingTargets)
-            : [.. bundle.Items.Select(item => ResolveOne(spec, command, client, item.Target))];
+        if (!bundle.HasTargets || bundle.Items.Count == 0)
+        {
+            throw SyncCommon.ExitError(MissingTargets);
+        }
+
+        var targets = bundle.Items.Select(item => ResolveOne(spec, command, client, item.Target)).ToList();
+        var entryParameters = EntryParameters(selection, targets.Count);
+        return entryParameters is null ? targets : [.. targets.Select((t, i) => t with { Parameters = entryParameters[i] })];
+    }
+
+    /// <summary>
+    /// Run parameters of each manifest entry, in target order; <c>null</c> when the targets came from <c>--target</c> (which
+    /// wins over <c>--manifest</c>) or no entry has any.
+    /// </summary>
+    private static List<List<JobParameter>>? EntryParameters(ItemJobSelection selection, int count)
+    {
+        if (selection.TargetValues is { Count: > 0 } || string.IsNullOrEmpty(selection.Manifest))
+        {
+            return null;
+        }
+
+        var entries = Manifest.Load(Manifest.ResolvePath(selection.Manifest)).Entries;
+        return entries.Count != count || entries.All(e => e.Parameters is null)
+            ? null
+            : [.. entries.Select(e => ItemJobParameters.FromManifest(e.Parameters))];
     }
 
     private static JobTarget ResolveOne(ItemJobSpec spec, string command, FabricClient client, Target? target)

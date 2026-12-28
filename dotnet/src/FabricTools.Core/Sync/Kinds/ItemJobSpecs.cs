@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
+using FabricTools.Clients;
 using FabricTools.Kinds.Pipeline;
 using FabricTools.Manifests;
+using FabricTools.Parsing;
 
 namespace FabricTools.Sync.Kinds;
 
@@ -15,6 +17,7 @@ public static class ItemJobSpecs
         Verb = "run",
         Progressive = "running",
         JobType = "RunNotebook",
+        Parameters = NotebookParameters,
     };
 
     public static readonly ItemJobSpec PipelineRun = new()
@@ -26,6 +29,7 @@ public static class ItemJobSpecs
         Progressive = "running",
         JobType = "Pipeline",
         Progress = PipelineProgress.For,
+        Parameters = PipelineParameters.Build,
     };
 
     /// <summary>
@@ -42,6 +46,23 @@ public static class ItemJobSpecs
         JobType = "Refresh",
         ExecutionData = new JsonObject { ["executeOption"] = "ApplyChangesIfNeeded" },
     };
+
+    /// <summary><c>{name: {value, type}}</c>; overrides the notebook's parameters cell. No suffix means <c>string</c>.</summary>
+    private static JsonObject NotebookParameters(FabricClient client, Target target, IReadOnlyList<JobParameter> parameters)
+    {
+        var result = new JsonObject();
+        foreach (var parameter in parameters)
+        {
+            var type = parameter.Type ?? "string";
+            result[parameter.Name] = new JsonObject
+            {
+                ["value"] = ItemJobParameters.TypedValue(parameter, type),
+                ["type"] = type,
+            };
+        }
+
+        return result;
+    }
 
     public static readonly ItemJobSpec SemanticModelRefresh = new()
     {

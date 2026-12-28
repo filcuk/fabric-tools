@@ -317,6 +317,69 @@ public class ManifestTests
     }
 
     [Fact]
+    public void Parameters_RoundTripAndInspect()
+    {
+        using var tmp = new TempDir();
+        var nb = tmp.Write("etl.ipynb", "{}");
+        var notebookParameters = new JsonObject { ["env"] = "prod", ["n"] = 5, ["rate"] = 0.5, ["debug"] = true };
+        var pipelineParameters = new JsonObject { ["tables"] = new JsonArray("a", "b"), ["opts"] = new JsonObject { ["k"] = 1 } };
+        var built = new DeploymentManifest(
+            ManifestKinds.Pack,
+            [
+                new ManifestEntry(ManifestKinds.Notebook, WS, nb, Item, Parameters: notebookParameters),
+                new ManifestEntry(ManifestKinds.Pipeline, WS, nb, Item2, Parameters: pipelineParameters),
+                new ManifestEntry(ManifestKinds.Notebook, WS, nb, Item2),
+            ]);
+
+        var (path, _) = Manifest.Save(tmp.Combine("pack"), built);
+        var raw = ReadJson(path);
+        Assert.Equal("""{"env":"prod","n":5,"rate":0.5,"debug":true}""", raw["entries"]![0]!["parameters"]!.ToJsonString());
+        Assert.Equal("""{"tables":["a","b"],"opts":{"k":1}}""", raw["entries"]![1]!["parameters"]!.ToJsonString());
+        Assert.False(raw["entries"]![2]!.AsObject().ContainsKey("parameters"));
+
+        var loaded = Manifest.Load(path);
+        Assert.True(JsonNode.DeepEquals(notebookParameters, loaded.Entries[0].Parameters));
+        Assert.True(JsonNode.DeepEquals(pipelineParameters, loaded.Entries[1].Parameters));
+        Assert.Null(loaded.Entries[2].Parameters);
+        Assert.Contains(", parameters=env,n,rate,debug", Manifest.FormatInspect(loaded), StringComparison.Ordinal);
+        Assert.False(Manifest.Save(path, loaded).Written);
+    }
+
+    [Theory]
+    [InlineData("report", "{\"a\": 1}", "entries[0].parameters is only allowed on notebook and pipeline entries (not report)")]
+    [InlineData("notebook", "[1]", "entries[0].parameters must be an object")]
+    [InlineData("notebook", "{\"a\": null}", "entries[0].parameters.a must be a string, number or boolean in")]
+    [InlineData("notebook", "{\"a\": [1]}", "entries[0].parameters.a must be a string, number or boolean in")]
+    [InlineData("pipeline", "{\"a\": null}", "entries[0].parameters.a must be a string, number or boolean (or an array / object)")]
+    public void Parameters_Rejected(string kind, string parameters, string message)
+    {
+        using var tmp = new TempDir();
+        var path = tmp.Write(
+            "x.ftdep",
+            $$"""{"schemaVersion": 3, "kind": "pack", "entries": [{"kind": "{{kind}}", "workspaceId": "{{WS}}", "itemId": "{{Item}}", "file": "x", "parameters": {{parameters}}}]}""");
+        Assert.Contains(message, Assert.Throws<ManifestException>(() => Manifest.Load(path)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Parameters_KeptWhenSyncRewritesTheManifest()
+    {
+        using var tmp = new TempDir();
+        using var console = new ConsoleScope();
+        var nb = tmp.Write("etl.ipynb", "{}");
+        var parameters = new JsonObject { ["env"] = "prod" };
+        var (path, _) = Manifest.Save(
+            tmp.Combine("etl"),
+            new DeploymentManifest(ManifestKinds.Pack, [new ManifestEntry(ManifestKinds.Notebook, WS, nb, Parameters: parameters)]));
+
+        // A create backfills itemId, so the file is written again.
+        FabricTools.Sync.SyncCommon.WriteManifestAfterSuccess(
+            path, [new WorkItem(new Target(WS, null), nb)], null, [new FabricTools.Sync.OpResult(true, "ok", WS, Item)]);
+        var loaded = Manifest.Load(path);
+        Assert.Equal(Item, loaded.Entries[0].ItemId);
+        Assert.True(JsonNode.DeepEquals(parameters, loaded.Entries[0].Parameters));
+    }
+
+    [Fact]
     public void PackMissingRemapFile_Fails()
     {
         using var tmp = new TempDir();

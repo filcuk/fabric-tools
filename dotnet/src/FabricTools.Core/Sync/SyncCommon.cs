@@ -486,14 +486,14 @@ public static class SyncCommon
             }
         }
 
-        var (packRemap, entryRemaps, entryNames, entryModelIds) = RefsFromExistingManifest(manifest, items.Count);
+        var (packRemap, entryRemaps, entryNames, entryModelIds, entryParameters) = RefsFromExistingManifest(manifest, items.Count);
         var names = displayNames is not null ? [.. displayNames] : entryNames;
         smOverrides ??= entryModelIds;
         string path;
         bool written;
         try
         {
-            var built = Manifest.FromWorkItems(items, kind, names, overrides, smOverrides, packRemap, entryRemaps);
+            var built = Manifest.FromWorkItems(items, kind, names, overrides, smOverrides, packRemap, entryRemaps, entryParameters);
             (path, written) = Manifest.Save(manifest, built);
         }
         catch (ManifestException exc)
@@ -509,16 +509,21 @@ public static class SyncCommon
     }
 
     /// <summary>
-    /// Pack remap plus per-entry remap refs, display names and <c>semanticModelId</c>s of an existing <c>.ftdep</c>
-    /// (entries only when counts align).
+    /// Pack remap plus per-entry remap refs, display names, <c>semanticModelId</c>s and run parameters of an existing
+    /// <c>.ftdep</c> (entries only when counts align).
     /// </summary>
-    private static (string? PackRemap, List<string?>? EntryRemaps, List<string?>? EntryNames, List<string?>? EntryModelIds) RefsFromExistingManifest(
+    private static (
+        string? PackRemap,
+        List<string?>? EntryRemaps,
+        List<string?>? EntryNames,
+        List<string?>? EntryModelIds,
+        List<JsonObject?>? EntryParameters) RefsFromExistingManifest(
         string manifest, int entryCount)
     {
         var path = Manifest.ResolvePath(manifest);
         if (!File.Exists(path))
         {
-            return (null, null, null, null);
+            return (null, null, null, null, null);
         }
 
         DeploymentManifest loaded;
@@ -528,15 +533,16 @@ public static class SyncCommon
         }
         catch (ManifestException)
         {
-            return (null, null, null, null);
+            return (null, null, null, null, null);
         }
 
         return loaded.Entries.Count != entryCount
-            ? (loaded.Remap, null, null, null)
+            ? (loaded.Remap, null, null, null, null)
             : (loaded.Remap,
                loaded.Entries.Select(e => e.Remap).ToList(),
                loaded.Entries.Select(e => e.DisplayName).ToList(),
-               loaded.Entries.Select(e => e.SemanticModelId).ToList());
+               loaded.Entries.Select(e => e.SemanticModelId).ToList(),
+               loaded.Entries.Select(e => e.Parameters).ToList());
     }
 
     /// <summary>Green line per success, Error panel per failure.</summary>

@@ -14,14 +14,14 @@ public static class ReportSync
 
     /// <summary>
     /// Run download / deploy / compare / delete for reports. Joins a packable semantic model unless
-    /// <paramref name="independent"/>; <paramref name="makePowerBi"/> serves bind lookups, <c>.pbix</c> and prompts.
+    /// <paramref name="excludeModel"/>; <paramref name="makePowerBi"/> serves bind lookups, <c>.pbix</c> and prompts.
     /// </summary>
     public static int RunReportCommand(
-        SyncRequest request, bool independent = false, Func<FabricClient>? makeClient = null, Func<PowerBiClient>? makePowerBi = null) =>
-        SyncOrchestrator.RunSyncCommand(BuildSpec(independent, makeClient, makePowerBi ?? ReportOps.DefaultPowerBi, request.GetEnv), request);
+        SyncRequest request, bool excludeModel = false, Func<FabricClient>? makeClient = null, Func<PowerBiClient>? makePowerBi = null) =>
+        SyncOrchestrator.RunSyncCommand(BuildSpec(excludeModel, makeClient, makePowerBi ?? ReportOps.DefaultPowerBi, request.GetEnv), request);
 
     internal static KindSpec<FabricClient> BuildSpec(
-        bool independent, Func<FabricClient>? makeClient, Func<PowerBiClient> makePowerBi, Func<string, string?>? getEnv)
+        bool excludeModel, Func<FabricClient>? makeClient, Func<PowerBiClient> makePowerBi, Func<string, string?>? getEnv)
     {
         var standard = SyncOrchestrator.StandardResolve(ManifestKinds.Report);
         return new()
@@ -49,21 +49,21 @@ public static class ReportSync
             ResolveDownloadFiles = ReportConfirm.ResolveDownloadFiles,
             ConfirmDownload = (client, req) => ReportConfirm.ConfirmDownloadOverwrites(client, req.Items, req.Silent, getEnv),
             ConfirmDeploy = (client, req) => ReportConfirm.ConfirmDeploy(
-                client, makePowerBi, req.Items, req.Silent, req.DisplayNames, independent, req.Extras.GetValueOrDefault(JoinModelPathsKey) as List<string?>, getEnv),
+                client, makePowerBi, req.Items, req.Silent, req.DisplayNames, excludeModel, req.Extras.GetValueOrDefault(JoinModelPathsKey) as List<string?>, getEnv),
             ConfirmDelete = (client, req) => ReportConfirm.ConfirmDelete(client, makePowerBi, req.Items, req.Silent, getEnv),
-            RunDownload = (client, req) => ReportOps.RunDownloadBatch(client, req.Items, independent, req.Silent, makePowerBi: makePowerBi),
+            RunDownload = (client, req) => ReportOps.RunDownloadBatch(client, req.Items, excludeModel, req.Silent, makePowerBi: makePowerBi),
             RunDeploy = (client, req) => ReportOps.RunDeployBatch(
-                client, req.Items, req.DisplayNames, independent, SemanticModelIds(req), makePowerBi: makePowerBi),
-            RunCompare = (client, req) => ReportCompare.RunCompareBatch(client, req.Items, independent, req.Silent, makePowerBi: makePowerBi),
+                client, req.Items, req.DisplayNames, excludeModel, SemanticModelIds(req), makePowerBi: makePowerBi),
+            RunCompare = (client, req) => ReportCompare.RunCompareBatch(client, req.Items, excludeModel, req.Silent, makePowerBi: makePowerBi),
             RunDelete = (client, req) => ReportOps.RunDeleteBatch(client, req.Items),
             ValidateFlags = req =>
             {
-                if (independent && req.Mode == CommandMode.Delete)
+                if (excludeModel && req.Mode == CommandMode.Delete)
                 {
-                    throw SyncCommon.ExitError("--independent / -i is not used on report delete (delete always removes the report only).");
+                    throw SyncCommon.ExitError("--exclude-model / -e is not used on report delete (delete always removes the report only).");
                 }
             },
-            PrepareDeploy = (req, _) => req.Extras[JoinModelPathsKey] = req.Items.Select(item => JoinModelPath(item, independent)).ToList(),
+            PrepareDeploy = (req, _) => req.Extras[JoinModelPathsKey] = req.Items.Select(item => JoinModelPath(item, excludeModel)).ToList(),
             // Dry-run writes the resolved ids; execute deploy takes them from the op results.
             ManifestSemanticModelIds = req => req.DryRun ? SemanticModelIds(req) : null,
             EchoCreated = result =>
@@ -103,9 +103,9 @@ public static class ReportSync
         }
     }
 
-    private static string? JoinModelPath(WorkItem item, bool independent)
+    private static string? JoinModelPath(WorkItem item, bool excludeModel)
     {
-        if (independent || item.File is null || ReportDefinition.IsPbix(item.File))
+        if (excludeModel || item.File is null || ReportDefinition.IsPbix(item.File))
         {
             return null;
         }

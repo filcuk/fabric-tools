@@ -299,11 +299,11 @@ public class ReportTests
     // --- ops (tests/test_report_ops.py) ---
 
     [Fact]
-    public void DownloadIndependentKeepsConnectionAndWritesPbip()
+    public void DownloadExcludeModelKeepsConnectionAndWritesPbip()
     {
         using var tmp = new TempDir();
         var fake = new Fake();
-        var result = ReportOps.Download(fake.Client, new WorkItem(new Target(WS, Report), tmp.Combine("Sales.Report")), independent: true, powerBi: fake.PowerBi());
+        var result = ReportOps.Download(fake.Client, new WorkItem(new Target(WS, Report), tmp.Combine("Sales.Report")), excludeModel: true, powerBi: fake.PowerBi());
         Assert.True(result.Ok, result.Message);
         Assert.Null(result.SemanticModelId);
         Assert.True(File.Exists(tmp.Combine("Sales.Report/definition/report.json")));
@@ -388,7 +388,7 @@ public class ReportTests
         }
 
         var err = Echo.StripAnsi(scope.Err.Output);
-        var warn = err.IndexOf("Also downloading connected semantic model Sales (7777777). Use --independent", StringComparison.Ordinal);
+        var warn = err.IndexOf("Also downloading connected semantic model Sales (7777777). Use", StringComparison.Ordinal);
         var report = err.IndexOf("1 of 2 · report: downloading (FromOrigin)…", StringComparison.Ordinal);
         var model = err.IndexOf("2 of 2 · semantic-model: downloading (Sales)…", StringComparison.Ordinal);
         Assert.True(warn >= 0 && warn < report && report < model, err);
@@ -400,7 +400,7 @@ public class ReportTests
     {
         using var tmp = new TempDir();
         var fake = new Fake();
-        var result = ReportOps.Deploy(fake.Client, new WorkItem(new Target(WS), WriteReport(tmp, "Sales.Report")), "Sales", independent: true);
+        var result = ReportOps.Deploy(fake.Client, new WorkItem(new Target(WS), WriteReport(tmp, "Sales.Report")), "Sales", excludeModel: true);
         Assert.True(result.Ok, result.Message);
         Assert.Equal(CreatedReport, result.ItemId);
         Assert.Equal(["Report"], fake.CreatedTypes);
@@ -425,14 +425,14 @@ public class ReportTests
     }
 
     [Fact]
-    public void DeployRejectsIndependentJoinAndUnresolvedByPath()
+    public void DeployRejectsExcludeModelJoinAndUnresolvedByPath()
     {
         using var tmp = new TempDir();
         var fake = new Fake();
         WriteModel(tmp, "Sales.SemanticModel");
-        var joined = ReportOps.Deploy(fake.Client, new WorkItem(new Target(WS), WriteReport(tmp, "Sales.Report", PbirPath())), independent: true);
+        var joined = ReportOps.Deploy(fake.Client, new WorkItem(new Target(WS), WriteReport(tmp, "Sales.Report", PbirPath())), excludeModel: true);
         Assert.False(joined.Ok);
-        Assert.Contains("independent", joined.Message, StringComparison.Ordinal);
+        Assert.Contains("--exclude-model", joined.Message, StringComparison.Ordinal);
 
         var stillByPath = ReportOps.Deploy(fake.Client, new WorkItem(new Target(WS), WriteReport(tmp, "Other.Report", PbirPath("../Other.SemanticModel"))));
         Assert.False(stillByPath.Ok);
@@ -441,14 +441,14 @@ public class ReportTests
     }
 
     [Fact]
-    public void DeployPbixCreateAndIndependentError()
+    public void DeployPbixCreateAndExcludeModelError()
     {
         using var tmp = new TempDir();
         var fake = new Fake();
         var pbix = tmp.Write("Sales.pbix", "pbix-bytes");
-        var independent = ReportOps.Deploy(fake.Client, new WorkItem(new Target(WS), pbix), independent: true, powerBi: fake.PowerBi());
-        Assert.False(independent.Ok);
-        Assert.Contains(".pbix", independent.Message, StringComparison.Ordinal);
+        var excludeModel = ReportOps.Deploy(fake.Client, new WorkItem(new Target(WS), pbix), excludeModel: true, powerBi: fake.PowerBi());
+        Assert.False(excludeModel.Ok);
+        Assert.Contains(".pbix", excludeModel.Message, StringComparison.Ordinal);
 
         var result = ReportOps.Deploy(fake.Client, new WorkItem(new Target(WS), pbix), "Sales", powerBi: fake.PowerBi());
         Assert.True(result.Ok, result.Message);
@@ -548,17 +548,17 @@ public class ReportTests
     {
         using var tmp = new TempDir();
         var fake = new Fake();
-        var same = ReportCompare.Compare(fake.Client, new WorkItem(new Target(WS, Report), WriteReport(tmp, "Same.Report")), independent: true);
+        var same = ReportCompare.Compare(fake.Client, new WorkItem(new Target(WS, Report), WriteReport(tmp, "Same.Report")), excludeModel: true);
         Assert.True(Assert.Single(same) is { Ok: true, Identical: true });
 
         var diff = ReportCompare.Compare(
-            fake.Client, new WorkItem(new Target(WS, Report), WriteReport(tmp, "Diff.Report", body: "{\"version\": \"2.0\"}")), independent: true);
+            fake.Client, new WorkItem(new Target(WS, Report), WriteReport(tmp, "Diff.Report", body: "{\"version\": \"2.0\"}")), excludeModel: true);
         Assert.Contains("-  \"version\": \"1.0\"\n+  \"version\": \"2.0\"\n", Assert.Single(diff).DiffText, StringComparison.Ordinal);
 
         var pbix = ReportCompare.Compare(fake.Client, new WorkItem(new Target(WS, Report), tmp.Combine("x.pbix")));
         Assert.Equal("compare does not support .pbix (use a *.Report folder or remote --origin)", Assert.Single(pbix).Error);
 
-        var origin = ReportCompare.Compare(fake.Client, new WorkItem(new Target(WS, Report), null, new Target(WS, Origin)), independent: true);
+        var origin = ReportCompare.Compare(fake.Client, new WorkItem(new Target(WS, Report), null, new Target(WS, Origin)), excludeModel: true);
         Assert.True(Assert.Single(origin) is { Ok: true, Identical: false });
     }
 
@@ -579,8 +579,8 @@ public class ReportTests
         Assert.False(changed[1].Identical);
         Assert.Contains("+model Changed", changed[1].DiffText, StringComparison.Ordinal);
 
-        var independent = ReportCompare.Compare(fake.Client, new WorkItem(new Target(WS, Report), folder), independent: true);
-        Assert.Single(independent);
+        var excludeModel = ReportCompare.Compare(fake.Client, new WorkItem(new Target(WS, Report), folder), excludeModel: true);
+        Assert.Single(excludeModel);
     }
 
     [Fact]
@@ -664,11 +664,11 @@ public class ReportTests
         using var scope = new ConsoleScope();
         var code = ReportSync.RunReportCommand(
             new SyncRequest { Mode = CommandMode.Delete, TargetValues = [$"{WS}:{Report}"], Silent = true, GetEnv = _ => null },
-            independent: true,
+            excludeModel: true,
             makeClient: () => fake.Client,
             makePowerBi: fake.PowerBi);
         Assert.Equal(ExitCodes.User, code);
-        Assert.Contains("--independent / -i is not used on report delete", Echo.StripAnsi(scope.Err.Output), StringComparison.Ordinal);
+        Assert.Contains("--exclude-model / -e is not used on report delete", Echo.StripAnsi(scope.Err.Output), StringComparison.Ordinal);
     }
 
     [Fact]
