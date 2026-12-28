@@ -147,6 +147,68 @@ public class ParsingTests
         }
     }
 
+    [Theory]
+    [InlineData($"{WS}/dataflows/{A}")]
+    [InlineData($"/{WS}/dataflows/{A}")]
+    [InlineData($"groups/{WS}/reports/{A}/ReportSection1")]
+    [InlineData($"https://app.fabric.microsoft.com/groups/{WS}/synapsenotebooks/{A}?experience=fabric-developer")]
+    [InlineData($"https://app.powerbi.com/groups/{WS}/reports/{A}/ReportSection?ctid=x#frag")]
+    [InlineData($"https://api.fabric.microsoft.com/v1/workspaces/{WS}/notebooks/{A}")]
+    [InlineData($"https://api.powerbi.com/v1.0/myorg/groups/{WS}/datasets/{A}/refreshes")]
+    [InlineData($"HTTPS://APP.FABRIC.MICROSOFT.COM/GROUPS/{WS}/NOTEBOOKS/{A}")]
+    public void ParseTargets_LinkSelectors(string value)
+    {
+        Assert.Equal([new Target(WS, A)], EndpointParser.ParseTargetValues([value]));
+        Assert.Equal([new Target(WS, A)], EndpointParser.ParseOriginValues([value]));
+    }
+
+    [Fact]
+    public void ParseTargets_LinkNormalizesUppercaseGuids()
+    {
+        var value = $"{WS.ToUpperInvariant()}/dataflows/{A.ToUpperInvariant()}";
+        Assert.Equal([new Target(WS, A)], EndpointParser.ParseTargetValues([value]));
+    }
+
+    [Fact]
+    public void ParseTargets_LinkThenBareGuidInheritsWorkspace()
+    {
+        Assert.Equal(
+            [new Target(WS, A), new Target(WS, B)],
+            EndpointParser.ParseTargetValues([$"https://app.powerbi.com/groups/{WS}/reports/{A}, {B}"]));
+    }
+
+    [Theory]
+    [InlineData($"{WS}/")]
+    [InlineData($"groups/{WS}/list")]
+    [InlineData($"https://app.fabric.microsoft.com/groups/{WS}/list?experience=fabric-developer")]
+    public void ParseTargets_WorkspaceLinkIsCreateTarget(string value)
+    {
+        Assert.Equal([new Target(WS)], EndpointParser.ParseTargetValues([value]));
+        var exc = Assert.Throws<ParseException>(() => EndpointParser.ParseOriginValues([value]));
+        Assert.Contains("missing artifact id", exc.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData($"https://app.fabric.microsoft.com/groups/me/synapsenotebooks/{A}", "My workspace")]
+    [InlineData("https://app.fabric.microsoft.com/home", "invalid --target remote selector")]
+    public void ParseTargets_UnparsedWebUrlIsError(string value, string expected)
+    {
+        var exc = Assert.Throws<ParseException>(() => EndpointParser.ParseTargetValues([value]));
+        Assert.Contains(expected, exc.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData($"{WS}/one.ipynb")]
+    [InlineData($"exports/{WS}/notebooks/{A}")]
+    [InlineData($"{WS}/notebooks/{A}/ETL.ipynb")]
+    [InlineData($"v1/{WS}/notebooks/{A}")]
+    public void ParseTargets_LocalPathsWithGuidFoldersStayPaths(string value)
+    {
+        var classified = EndpointParser.ClassifyCliEndpoints(null, [value], CommandMode.Download);
+        Assert.Empty(classified.TargetRemotes);
+        Assert.Single(classified.TargetPaths);
+    }
+
     [Fact]
     public void DeployCreate_RemoteOnOriginLocalOnTarget()
     {

@@ -588,7 +588,7 @@ public static class EndpointParser
 
             if (LooksLikeFailedRemote(piece))
             {
-                throw new ParseException($"invalid {option} remote selector: '{piece}'");
+                throw new ParseException($"invalid {option} remote selector: '{piece}'{SelectorPath.FailureHint(piece)}");
             }
 
             paths.Add(PyPath.Normalize(piece));
@@ -612,6 +612,11 @@ public static class EndpointParser
     private static bool LooksLikeFailedRemote(string piece)
     {
         var text = piece.Trim();
+        if (SelectorPath.IsWebUrl(text))
+        {
+            return true;
+        }
+
         var colon = text.IndexOf(':', StringComparison.Ordinal);
         if (colon < 0)
         {
@@ -627,6 +632,21 @@ public static class EndpointParser
         if (text.Length == 0)
         {
             return null;
+        }
+
+        if (SelectorPath.TryParse(text) is { } link)
+        {
+            if (link.ItemId is not null)
+            {
+                return new Target(link.WorkspaceId, link.ItemId);
+            }
+
+            if (!allowCreate)
+            {
+                throw new ParseException($"{option} requires workspace:artifact; missing artifact id on '{piece}'");
+            }
+
+            return new Target(link.WorkspaceId);
         }
 
         var colon = text.IndexOf(':', StringComparison.Ordinal);
