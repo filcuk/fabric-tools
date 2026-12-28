@@ -28,6 +28,7 @@ internal static class InteractiveMode
         return new Wizard(
             new ConsoleWizardPrompts(),
             (kind, request, options) => KindRunners.Run(kind, request, options),
-            request => SemanticModelRoleSync.RunSemanticModelRoleCommand(request, new TomRoleClient())).Run();
+            request => SemanticModelRoleSync.RunSemanticModelRoleCommand(request, new TomRoleClient()),
+            request => SemanticModelRoleFileSync.RunRoleFileCommand(request, new TomRoleClient())).Run();
     }
 }

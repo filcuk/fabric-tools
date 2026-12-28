@@ -15,18 +15,51 @@ namespace FabricTools.Interactive;
 public sealed class Wizard(
     IWizardPrompts prompts,
     Func<string, SyncRequest, KindOptions, int> runKind,
-    Func<SemanticModelRoleRequest, int> runRole)
+    Func<SemanticModelRoleRequest, int> runRole,
+    Func<SemanticModelRoleFileRequest, int> runRoleFile)
 {
     internal const string BackValue = "__back__";
 
+    private const string Roles = "roles";
     private const string RoleList = "role_list";
-    private const string RoleMemberAdd = "role_member_add";
-    private const string RoleMemberRemove = "role_member_remove";
+    private const string RoleCreate = "role_create";
+    private const string RoleSet = "role_set";
+    private const string RoleRename = "role_rename";
+    private const string FilterSet = "filter_set";
+    private const string FilterClear = "filter_clear";
+    private const string OlsSet = "ols_set";
+    private const string OlsClear = "ols_clear";
+    private const string MemberAdd = "member_add";
+    private const string MemberRemove = "member_remove";
+    private const string RoleExport = "role_export";
+    private const string RoleCompare = "role_compare";
+    private const string RoleApply = "role_apply";
     private const string Execute = "execute";
     private const string DryBoth = "dry_both";
     private const string DryTargets = "dry_targets";
     private const string DryFiles = "dry_files";
     private const string Shortcuts = "1234567890acdefghi";
+
+    /// <summary>The <c>semantic-model role</c> commands, in the order the wizard offers them.</summary>
+    private static readonly (string Value, string Label, XmlaRoleAction? Xmla, RoleFileAction? File)[] RoleActions =
+    [
+        (RoleList, "list roles", XmlaRoleAction.List, null),
+        (RoleCreate, "create role", XmlaRoleAction.RoleCreate, null),
+        ("role_delete", "delete role", XmlaRoleAction.RoleDelete, null),
+        (RoleRename, "rename role", XmlaRoleAction.RoleRename, null),
+        (RoleSet, "set role description / permission", XmlaRoleAction.RoleSet, null),
+        (FilterSet, "set table filter (RLS)", XmlaRoleAction.FilterSet, null),
+        (FilterClear, "clear table filter", XmlaRoleAction.FilterClear, null),
+        (OlsSet, "set object-level security (OLS)", XmlaRoleAction.OlsSet, null),
+        (OlsClear, "clear object-level security", XmlaRoleAction.OlsClear, null),
+        (MemberAdd, "add member", XmlaRoleAction.MemberAdd, null),
+        (MemberRemove, "remove member", XmlaRoleAction.MemberRemove, null),
+        (RoleExport, "export roles to a file", null, RoleFileAction.Export),
+        (RoleCompare, "compare roles with a file or model", null, RoleFileAction.Compare),
+        (RoleApply, "apply roles from a file or model", null, RoleFileAction.Apply),
+    ];
+
+    private static readonly string[] Permissions = [.. Enum.GetNames<ModelAccess>()];
 
     private static readonly string[] Tools =
     [
@@ -46,10 +79,26 @@ public sealed class Wizard(
     private bool _silent;
     private KindOptions _options = new();
     private List<string>? _remaps;
+    private string _roleAction = string.Empty;
     private string? _roleName;
     private string? _memberName;
+    private string? _newName;
+    private string? _description;
+    private string? _permission;
+    private string? _table;
+    private string? _column;
+    private string? _expression;
+    private string? _access;
+    private bool _prune;
+    private bool _includeMembers;
+    private string? _manifest;
 
-    private bool IsRole => _activity is RoleList or RoleMemberAdd or RoleMemberRemove;
+    private bool IsRole => _activity == Roles;
+
+    private bool IsRoleFile => IsRole && RoleAction.File is not null;
+
+    private (string Value, string Label, XmlaRoleAction? Xmla, RoleFileAction? File) RoleAction =>
+        RoleActions.Single(a => a.Value == _roleAction);
 
     private bool IsDryRun => _runMode != Execute;
 
@@ -60,7 +109,14 @@ public sealed class Wizard(
     private bool IsDeploy => _activity == "deploy";
 
     /// <summary>Only a deploy or compare that reads both sides can take its content from a file or from another item.</summary>
-    private bool AsksForSource => !IsRole && (IsDeploy || IsCompare) && _runMode is Execute or DryBoth;
+    private bool AsksForSource => IsRole
+        ? _roleAction is RoleCompare or RoleApply
+        : (IsDeploy || IsCompare) && _runMode is Execute or DryBoth;
+
+    /// <summary>Role compare, like every compare, has no confirmation to skip.</summary>
+    private bool IsAnyCompare => IsCompare || (IsRole && _roleAction == RoleCompare);
+
+    private bool AsksSilent => !IsDryRun && !IsAnyCompare;
 
     /// <summary>Ask, run and return the exit code.</summary>
     public int Run()
@@ -71,7 +127,9 @@ public sealed class Wizard(
             Echo.Line(string.Empty);
             Echo.Line("Use arrow keys or 1-9 + Enter to select. Esc or ← Back goes to the previous step. Ctrl+C cancels.\n");
             Ask();
-            return IsRole ? runRole(RoleRequest()) : runKind(_tool, SyncRequestFromAnswers(), _options);
+            return !IsRole ? runKind(_tool, SyncRequestFromAnswers(), _options)
+                : IsRoleFile ? runRoleFile(RoleFileRequest())
+                : runRole(RoleRequest());
         }
         catch (SyncExitException exit)
         {
@@ -85,6 +143,7 @@ public sealed class Wizard(
         [
             (AskTool, () => true),
             (AskActivity, () => true),
+            (AskRoleAction, () => IsRole),
             (AskRunMode, () => true),
             (AskSource, () => AsksForSource),
             (AskInputs, () => true),
@@ -126,28 +185,25 @@ public sealed class Wizard(
         List<(string, string)> choices = [("download", "download"), ("deploy", "deploy"), ("compare", "compare"), ("delete", "delete")];
         if (_tool == ManifestKinds.SemanticModel)
         {
-            choices.AddRange([.. new[] { RoleList, RoleMemberAdd, RoleMemberRemove }.Select(a => (ActivityLabel(a), a))]);
+            choices.Add(("roles (RLS / OLS)", Roles));
         }
 
         _activity = Select("Select activity", choices, "download");
     }
 
+    private void AskRoleAction() =>
+        _roleAction = Select("Select role action", [.. RoleActions.Select(a => (a.Label, a.Value))], RoleList);
+
     private void AskRunMode()
     {
-        var execute = _activity switch
-        {
-            RoleList => "list RLS roles",
-            RoleMemberAdd => "add RLS member",
-            RoleMemberRemove => "remove RLS member",
-            _ => _activity,
-        };
+        var execute = IsRole ? RoleAction.Label : _activity;
         List<(string, string)> choices = [($"Execute ({execute})", Execute)];
         if (!IsRole && !IsDelete)
         {
             choices.Add(("Dry-run: validate targets and sources", DryBoth));
         }
 
-        choices.Add(("Dry-run: validate remote targets only", DryTargets));
+        choices.Add((IsRole ? "Dry-run: show what would happen" : "Dry-run: validate remote targets only", DryTargets));
         if (!IsRole && !IsDelete)
         {
             choices.Add(("Dry-run: validate local files only", DryFiles));
@@ -161,7 +217,9 @@ public sealed class Wizard(
         var service = _tool is ManifestKinds.DataflowGen1 or ManifestKinds.PaginatedReport ? "Power BI" : "Fabric";
         _fromRemote = Select(
             "Select source",
-            [("Local file / folder", "file"), ($"{service} origin (workspace:artifact)", "origin")],
+            IsRole
+                ? [("Local roles file (.roles.json)", "file"), ("Another semantic model (workspace:artifact)", "origin")]
+                : [("Local file / folder", "file"), ($"{service} origin (workspace:artifact)", "origin")],
             "file") == "origin";
     }
 
@@ -175,6 +233,15 @@ public sealed class Wizard(
         else if (AsksForSource)
         {
             AskPairs();
+        }
+        else if (_roleAction == RoleExport)
+        {
+            Repeat("Add another semantic model?", () => _origins.Add(Text("Enter semantic model workspace:artifact or item URL")));
+            var file = Text($"Roles file path (leave blank for <model name>{SemanticModelRoleFileSync.Suffix})", allowEmpty: true);
+            if (file.Length > 0)
+            {
+                _files.Add(file);
+            }
         }
         else
         {
@@ -213,25 +280,116 @@ public sealed class Wizard(
 
     private void AskOptions()
     {
-        (_silent, _options, _remaps, _roleName, _memberName) = (false, new KindOptions(), null, null, null);
-        if (_activity is RoleMemberAdd or RoleMemberRemove)
+        (_silent, _options, _remaps) = (false, new KindOptions(), null);
+        (_roleName, _memberName, _newName, _description, _permission, _table, _column, _expression, _access) =
+            (null, null, null, null, null, null, null, null, null);
+        (_prune, _includeMembers, _manifest) = (false, false, null);
+        if (IsRole)
         {
-            _roleName = Text("RLS role name");
-            _memberName = Text("Member UPN or Entra group display name");
+            AskRoleOptions();
         }
 
-        if (!IsDryRun && !IsCompare)
+        if (AsksSilent)
         {
             _silent = Confirm("Silent mode (skip confirmation prompts)?");
         }
 
-        if (!IsRole)
+        if (IsRoleFile)
+        {
+            AskRoleManifest();
+        }
+        else if (!IsRole)
         {
             AskKindOptions();
         }
 
         PrintSummary();
     }
+
+    private void AskRoleOptions()
+    {
+        switch (_roleAction)
+        {
+            case RoleList:
+                return;
+            case RoleExport:
+                _includeMembers = Confirm("Include role members in the file?");
+                return;
+            case RoleCompare or RoleApply:
+                _prune = Confirm(_roleAction == RoleApply
+                    ? "Delete roles that are not in the source (prune)?"
+                    : "Show roles that are not in the source as deleted (prune)?");
+                _includeMembers = Confirm("Include role members?");
+                return;
+        }
+
+        _roleName = Text("Role name");
+        switch (_roleAction)
+        {
+            case RoleCreate:
+                _description = Optional(Text("Description (leave blank for none)", allowEmpty: true));
+                _permission = Select("Model permission", [.. Permissions.Select(p => (p, p))], nameof(ModelAccess.Read));
+                break;
+            case RoleRename:
+                _newName = Text("New role name");
+                break;
+            case RoleSet:
+                AskRoleSet();
+                break;
+            case FilterSet:
+                _table = Text("Table name");
+                _expression = Text("DAX filter expression (e.g. [Country] = \"UK\")");
+                break;
+            case FilterClear:
+                _table = Text("Table name");
+                break;
+            case OlsSet or OlsClear:
+                _table = Text("Table name");
+                _column = Optional(Text("Column name (leave blank for the whole table)", allowEmpty: true));
+                if (_roleAction == OlsSet)
+                {
+                    _access = Select("Access", [("none (hidden)", "none"), ("read", "read")], "none");
+                }
+
+                break;
+            case MemberAdd or MemberRemove:
+                _memberName = Text("Member UPN or Entra group display name");
+                break;
+        }
+    }
+
+    private void AskRoleSet()
+    {
+        const string unchanged = "__unchanged__";
+        while (true)
+        {
+            _description = Optional(Text("New description (leave blank to keep)", allowEmpty: true));
+            var permission = Select("Model permission", [("(keep)", unchanged), .. Permissions.Select(p => (p, p))], unchanged);
+            _permission = permission == unchanged ? null : permission;
+            if (_description is not null || _permission is not null)
+            {
+                return;
+            }
+
+            Echo.Line("Change the description, the permission or both.");
+        }
+    }
+
+    private void AskRoleManifest()
+    {
+        if (!Confirm("Save to a deployment manifest (.ftdep) after the run?"))
+        {
+            return;
+        }
+
+        var stem = Text("Manifest name or path (e.g. test → test.ftdep)");
+        if (!File.Exists(Manifest.ResolvePath(stem)) || Confirm("That manifest already exists. Replace it?"))
+        {
+            _manifest = stem;
+        }
+    }
+
+    private static string? Optional(string value) => value.Length > 0 ? value : null;
 
     private void AskKindOptions()
     {
@@ -274,15 +432,25 @@ public sealed class Wizard(
         (string Key, string? Value)[] rows =
         [
             ("tool", _tool),
-            ("activity", ActivityLabel(_activity)),
+            ("activity", IsRole ? $"roles: {RoleAction.Label}" : _activity),
             ("dry-run", YesNo(IsDryRun)),
-            ("silent", IsCompare ? null : YesNo(_silent)),
+            ("silent", IsAnyCompare ? null : YesNo(_silent)),
             ("targets", string.Join(", ", _targets)),
             ("files", string.Join(", ", _files)),
             ("origins", string.Join(", ", _origins)),
             ("names", _names.Any(n => n is not null) ? string.Join(", ", _names.Select(n => n ?? "(from source)")) : null),
             ("role", _roleName),
+            ("new name", _newName),
+            ("description", _description),
+            ("permission", _permission),
+            ("table", _table),
+            ("column", _column),
+            ("expression", _expression),
+            ("access", _access),
             ("member", _memberName),
+            ("prune", _roleAction is RoleCompare or RoleApply ? YesNo(_prune) : null),
+            ("include-members", IsRoleFile ? YesNo(_includeMembers) : null),
+            ("manifest", _manifest),
             ("ignore-outputs", _options.IgnoreOutputs ? "yes" : null),
             ("exclude-model", _tool == ManifestKinds.Report && !IsDelete ? YesNo(_options.ExcludeModel) : null),
             ("include-schedules", _tool == ManifestKinds.Pipeline && !IsDelete ? YesNo(_options.IncludeSchedules) : null),
@@ -308,18 +476,37 @@ public sealed class Wizard(
 
     private SemanticModelRoleRequest RoleRequest() => new()
     {
-        Action = _activity switch
-        {
-            RoleMemberAdd => XmlaRoleAction.MemberAdd,
-            RoleMemberRemove => XmlaRoleAction.MemberRemove,
-            _ => XmlaRoleAction.List,
-        },
+        Action = RoleAction.Xmla!.Value,
         TargetValues = _targets,
         RoleName = _roleName,
         MemberName = _memberName,
+        NewName = _newName,
+        Description = _description,
+        Permission = _permission,
+        Table = _table,
+        Column = _column,
+        Expression = _expression,
+        Access = _access,
         Silent = _silent,
         DryRun = IsDryRun,
     };
+
+    /// <summary>Export reads the models (<c>-o</c>) into a file (<c>-t</c>); compare and apply read the source (<c>-o</c>) into models.</summary>
+    private SemanticModelRoleFileRequest RoleFileRequest()
+    {
+        var export = _roleAction == RoleExport;
+        return new SemanticModelRoleFileRequest
+        {
+            Action = RoleAction.File!.Value,
+            OriginValues = export ? _origins : NullIfEmpty(_files.Count > 0 ? _files : _origins),
+            TargetValues = NullIfEmpty(export ? _files : _targets),
+            Prune = _prune,
+            IncludeMembers = _includeMembers,
+            Silent = _silent,
+            DryRun = IsDryRun,
+            Manifest = _manifest,
+        };
+    }
 
     private SyncRequest SyncRequestFromAnswers()
     {
@@ -393,6 +580,7 @@ public sealed class Wizard(
 
     private string TargetPrompt() => _activity switch
     {
+        Roles => "Enter semantic model workspace:artifact or item URL",
         "deploy" when _tool == ManifestKinds.DataflowGen1 => "Enter target workspace GUID (create only)",
         "deploy" => "Enter target workspace GUID (create) or workspace:artifact / item URL (overwrite)",
         _ => "Enter target workspace:artifact or item URL",
@@ -411,7 +599,7 @@ public sealed class Wizard(
         }
     }
 
-    private string FilePrompt() => _tool switch
+    private string FilePrompt() => IsRole ? $"Enter roles file (stem or *{SemanticModelRoleFileSync.Suffix})" : _tool switch
     {
         ManifestKinds.DataflowGen1 => "Enter file (stem or model.json)",
         ManifestKinds.PaginatedReport => "Enter file (stem or .rdl)",
@@ -424,14 +612,6 @@ public sealed class Wizard(
         ManifestKinds.SemanticModel => "Enter folder (stem or *.SemanticModel)",
         ManifestKinds.Report => "Enter folder (stem or *.Report) or .pbix path",
         _ => "Enter file (stem, .ipynb, or *.Notebook folder)",
-    };
-
-    private static string ActivityLabel(string activity) => activity switch
-    {
-        RoleList => "RLS: list roles",
-        RoleMemberAdd => "RLS: add member",
-        RoleMemberRemove => "RLS: remove member",
-        _ => activity,
     };
 
     private void Repeat(string another, Action ask)
