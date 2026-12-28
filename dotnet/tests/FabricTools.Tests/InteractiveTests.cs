@@ -138,6 +138,19 @@ public sealed class InteractiveTests : IDisposable
     }
 
     [Fact]
+    public void DeployLinkTargetsAskForNamesOnlyWhenCreating()
+    {
+        var link = $"{WS}/notebooks/22222222-2222-2222-2222-222222222222";
+        var overwrite = Run("notebook", "deploy", "execute", "file", "a", link, "No", "No", "Yes", "map.json", "No", "Yes");
+        Assert.Equal([link], overwrite.Request!.TargetValues);
+        Assert.DoesNotContain("Display name for create", string.Join("\n", overwrite.Script.Asked), StringComparison.Ordinal);
+
+        var workspace = $"https://app.fabric.microsoft.com/groups/{WS}/list";
+        var create = Run("notebook", "deploy", "execute", "file", "a", workspace, "Named", "No", "No", "Yes", "map.json", "No", "Yes");
+        Assert.Equal(["Named"], create.Request!.Names);
+    }
+
+    [Fact]
     public void KindOptionsReachTheRunner()
     {
         var pipeline = Run("pipeline", "deploy", "execute", "origin", Item, Item, "No", "No", "Yes", "No", "Yes");
@@ -173,7 +186,7 @@ public sealed class InteractiveTests : IDisposable
         var run = Run("notebook", "deploy", Back, "download", "execute", Back, "dry_targets", Item, "No", "Yes");
         Assert.Equal(CommandMode.Download, run.Request!.Mode);
         Assert.Equal(
-            ["Select tool", "Select activity", "How should this run?", "Select activity", "How should this run?", "Enter target workspace:artifact", "How should this run?"],
+            ["Select tool", "Select activity", "How should this run?", "Select activity", "How should this run?", "Enter target workspace:artifact or item URL", "How should this run?"],
             run.Script.Asked[..7]);
 
         // From the inputs of a download the source step is skipped; a deploy goes back to it.

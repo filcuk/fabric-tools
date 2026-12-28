@@ -1,5 +1,9 @@
 # BREAKING.md
 
+## Unreleased
+
+- **Link selectors**: `--origin` / `-o` and `--target` / `-t` accept item URLs and `<workspaceId>/<type>/<itemId>` paths. A relative local path that is exactly `<guid>/<name>/<guid>` or `<guid>/`, or starts with `groups/<guid>` / `workspaces/<guid>`, is now read as a remote selector; prefix it with `.\` to keep it local. An `http://` / `https://` value that is not an item link is now an error instead of a local path
+
 ## v0.8.0
 
 `fabric-tools` is now a .NET app. The commands and flags stay the same, apart from the changes below.

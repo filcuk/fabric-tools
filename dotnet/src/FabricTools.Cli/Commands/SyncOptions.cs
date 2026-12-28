@@ -13,6 +13,9 @@ internal static class SyncOptions
     private static readonly string WsStar = HelpProse.Metavar("workspace:*");
     private static readonly string WsGuid = HelpProse.Metavar("workspace GUID");
 
+    /// <summary>Appended to every help string that takes a remote selector on the command line.</summary>
+    private const string LinkNote = " Fabric / Power BI item URLs work too.";
+
     /// <summary>Help for an optional (or always-required) flag; <paramref name="when"/> adds a mode scope prefix.</summary>
     public static string OptionHelp(string body, string? when = null) =>
         when is null ? body.Trim() : $"({when}) {body.Trim()}";
@@ -39,7 +42,7 @@ internal static class SyncOptions
     public static readonly string SilentHelp = OptionHelp("Skip confirmation prompts.");
 
     public static readonly string OriginDownloadHelp = ConditionalRequiredHelp(
-        $"Remote {WsArtifact} to download. Repeatable or comma-separated (spaces after commas OK). One workspace only.");
+        $"Remote {WsArtifact} to download. Repeatable or comma-separated (spaces after commas OK). One workspace only." + LinkNote);
 
     public static readonly string TargetDownloadHelp = OptionHelp(
         "Local destination path. Defaults to remote display name with the kind extension in the current folder. " +
@@ -47,31 +50,31 @@ internal static class SyncOptions
 
     public static readonly string TargetDeployHelp = ConditionalRequiredHelp(
         $"Remote {WsGuid} (create) / {WsArtifact} (overwrite), or a local path when --origin is remote. " +
-        "Local+remote: roles inferred from type. Repeatable or comma-separated (spaces after commas OK).");
+        "Local+remote: roles inferred from type. Repeatable or comma-separated (spaces after commas OK)." + LinkNote);
 
     public static readonly string OriginDeployHelp = ConditionalRequiredHelp(
         $"Local path or remote {WsArtifact} (either flag may hold the local path). " +
         "Local+remote: roles inferred from type; remote-to-remote is origin → target. " +
-        "Repeatable or comma-separated (spaces after commas OK). One source may broadcast to all remotes.");
+        "Repeatable or comma-separated (spaces after commas OK). One source may broadcast to all remotes." + LinkNote);
 
     public static readonly string NameDeployHelp = OptionHelp(
         "Display name. Defaults to file/folder stem or origin display name.", when: "create only");
 
     public static readonly string TargetCompareHelp = ConditionalRequiredHelp(
         $"Remote {WsArtifact}, or a local path when --origin is remote. Local+remote: roles inferred from type. " +
-        "Must 1:1 match the other side (no broadcast). Repeatable or comma-separated (spaces after commas OK).");
+        "Must 1:1 match the other side (no broadcast). Repeatable or comma-separated (spaces after commas OK)." + LinkNote);
 
     public static readonly string OriginCompareHelp = ConditionalRequiredHelp(
         $"Local path or remote {WsArtifact} (either flag may hold the local path). " +
         "Local+remote: roles inferred from type; remote-to-remote is origin → target. " +
-        "Must 1:1 match the other side (no broadcast).");
+        "Must 1:1 match the other side (no broadcast)." + LinkNote);
 
     public static readonly string TargetDeleteHelp = ConditionalRequiredHelp(
         $"{WsArtifact} GUID. Repeatable or comma-separated (spaces after commas OK). " +
-        $"Also accepts {WsStar} (all items of this kind).");
+        $"Also accepts {WsStar} (all items of this kind)." + LinkNote);
 
     public static readonly string RoleTargetHelp = OptionHelp(
-        $"{WsArtifact} or {WsStar}. Repeatable or comma-separated (spaces after commas OK).");
+        $"{WsArtifact} or {WsStar}. Repeatable or comma-separated (spaces after commas OK)." + LinkNote);
 
     public static readonly string DryRunDownloadHelp = OptionHelp("Validate targets and/or files only; do not download.");
 
@@ -83,7 +86,7 @@ internal static class SyncOptions
 
     public static readonly string TargetJobHelp = ConditionalRequiredHelp(
         $"{WsArtifact} GUID. Repeatable or comma-separated (spaces after commas OK). " +
-        $"Also accepts {WsStar} (all items of this kind).",
+        $"Also accepts {WsStar} (all items of this kind)." + LinkNote,
         without: "-m");
 
     public static readonly string FilterJobHelp = OptionHelp(

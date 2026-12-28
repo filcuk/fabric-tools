@@ -1,6 +1,7 @@
 using FabricTools.Definitions;
 using FabricTools.Display;
 using FabricTools.Manifests;
+using FabricTools.Parsing;
 using FabricTools.Sync;
 using FabricTools.Sync.Kinds;
 using FabricTools.Ui;
@@ -196,10 +197,10 @@ public sealed class Wizard(
         Echo.Line($"\nEnter {source}/target pairs.");
         Repeat($"Add another {source}/target pair?", () =>
         {
-            (_fromRemote ? _origins : _files).Add(Text(_fromRemote ? "Enter origin workspace:artifact" : FilePrompt()));
+            (_fromRemote ? _origins : _files).Add(Text(_fromRemote ? "Enter origin workspace:artifact or item URL" : FilePrompt()));
             var target = Text(TargetPrompt());
             _targets.Add(target);
-            var creates = IsDeploy && !target.Contains(':', StringComparison.Ordinal);
+            var creates = IsDeploy && IsCreateTarget(target);
             var name = creates
                 ? Text($"Display name for create (leave blank to {(_fromRemote ? "use origin name" : "derive from file")})", allowEmpty: true)
                 : string.Empty;
@@ -392,9 +393,22 @@ public sealed class Wizard(
     private string TargetPrompt() => _activity switch
     {
         "deploy" when _tool == ManifestKinds.DataflowGen1 => "Enter target workspace GUID (create only)",
-        "deploy" => "Enter target workspace GUID (create) or workspace:artifact (overwrite)",
-        _ => "Enter target workspace:artifact",
+        "deploy" => "Enter target workspace GUID (create) or workspace:artifact / item URL (overwrite)",
+        _ => "Enter target workspace:artifact or item URL",
     };
+
+    /// <summary>True for workspace-only targets (bare GUID or workspace link); bad input is left to the run.</summary>
+    private static bool IsCreateTarget(string target)
+    {
+        try
+        {
+            return EndpointParser.ParseTargetValues([target]) is { Count: > 0 } targets && targets.All(t => t.IsCreate);
+        }
+        catch (ParseException)
+        {
+            return !target.Contains(':', StringComparison.Ordinal);
+        }
+    }
 
     private string FilePrompt() => _tool switch
     {

@@ -43,6 +43,11 @@ Have you ever wanted to:
 > Are you working with agents? Use `fabric-tools env` to set `FABRIC_TOOLS_READONLY=1` to block any destructive commands.
 
 > [!TIP]
+> Wherever a command takes `<workspaceId>:<itemId>`, you can paste the item's Fabric or Power BI link instead, or just its `<workspaceId>/<type>/<itemId>` part:  
+> `fabric-tools dataflow download -o https://app.fabric.microsoft.com/groups/<workspaceId>/dataflows-gen2/<itemId>`  
+> A link to another kind of item (for example a report link given to `notebook`) is an error.
+
+> [!TIP]
 > Put a `/` after a flag's dashes to switch it off without deleting it: `-/s` or `--/dry-run`, and `-/t <workspaceId>:<itemId>` drops its value too.
 
 ## Example workflow
