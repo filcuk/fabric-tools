@@ -77,12 +77,24 @@
 
   /* matrix + flags */
   .wide { flex: 1; overflow: auto; padding: 16px 24px 48px; }
-  .matrix td, .matrix th { text-align: center; font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; padding: 3px 6px; }
-  .matrix td:first-child, .matrix th:first-child { text-align: left; position: sticky; left: 0; background: var(--bg); }
-  .matrix th { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; height: 130px; vertical-align: bottom; }
-  .matrix th:first-child { writing-mode: horizontal-tb; transform: none; height: auto; }
+  .matrix { width: auto; margin-right: 120px; }
+  .matrix td, .matrix th { text-align: center; font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; padding: 2px 0; width: 28px; min-width: 28px; }
+  .matrix thead { position: sticky; top: -16px; z-index: 3; }
+  .matrix thead th { position: static; background: var(--bg); }
+  .matrix td:first-child, .matrix th:first-child { text-align: left; position: sticky; left: 0; z-index: 1; background: var(--bg);
+    width: auto; white-space: nowrap; padding: 2px 14px 2px 4px; }
+  /* The label wrapper, not the th, is positioned so every header background paints beneath every rotated label. */
+  .matrix th.rot { vertical-align: bottom; padding: 0; }
+  .matrix th.rot > div { position: relative; height: 118px; }
+  .matrix th.rot span { position: absolute; left: 50%; bottom: 4px; transform-origin: 0 100%; transform: rotate(-45deg);
+    white-space: nowrap; color: #aeb3bd; font-weight: normal; }
+  .matrix th.rot.col-hl span { color: var(--accent); }
+  .matrix th.head { vertical-align: bottom; color: var(--dim); }
+  .matrix tr.cnt th { font-size: 10px; color: var(--dim); font-weight: normal; border-bottom: 1px solid #3a414d; }
   .matrix td.y { color: var(--ok); } .matrix td.r { color: var(--err); } .matrix td.nos { color: var(--warn); }
-  .matrix tr:hover td { background: #1f232b; }
+  .matrix tbody tr:hover td, .matrix .col-hl { background: #1f232b; }
+  .matrix tbody tr:hover td.col-hl { background: #283041; }
+  .matrix tr.cnt th.col-hl { color: var(--accent); }
   .matrix td.cmd { cursor: pointer; color: var(--accent); }
   .legend { color: var(--dim); font-size: 12px; margin: 4px 0 12px; }
   .legend b { font-weight: normal; }
@@ -549,7 +561,8 @@ function renderMatrix() {
   const iss = showIssues();
   let h = `<div class="legend">Rows: every runnable command. Cell shows the short alias used there; <b class="tok-arg">—</b> = option exists without a short alias where others have one; <span style="color:var(--err)">R</span> = required. Columns sorted by how often the flag appears. Click a command to open it.
     ${iss ? `<br><span style="color:var(--warn)">Inconsistencies on:</span> only affected commands; outlined cells have an issue (hover for why); <span style="color:var(--warn)">?</span> = most same-verb commands have this option.` : ""}</div>`;
-  h += `<table class="matrix"><tr><th>command</th>${cols.map(c => `<th>${esc(c)} <span style="color:var(--dim)">${count[c]}</span></th>`).join("")}</tr>`;
+  h += `<table class="matrix"><thead><tr><th class="head" rowspan="2">command</th>${cols.map(c => `<th class="rot"><div><span>${esc(c)}</span></div></th>`).join("")}</tr>
+    <tr class="cnt">${cols.map(c => `<th title="used by ${count[c]} commands">${count[c]}</th>`).join("")}</tr></thead><tbody>`;
   for (const { n, p } of ls) {
     const cmd = p.join(" ");
     if (iss && !issuesOf(cmd).length) continue;
@@ -561,9 +574,30 @@ function renderMatrix() {
       return `<td class="${o.required ? "r" : inconsistent ? "nos" : "y"} ${why.length ? "iss" : ""}" title="${esc([cmd + " " + c, ...why.map(w => w.msg)].join("\n"))}">${o.short ? esc(o.short) : inconsistent ? "—" : "·"}${o.required ? "R" : ""}</td>`;
     }).join("")}</tr>`;
   }
-  document.getElementById("matrix").innerHTML = h + "</table>";
+  document.getElementById("matrix").innerHTML = h + "</tbody></table>";
+  hlCol = -1;
 }
 document.getElementById("matrix").addEventListener("click", e => { const c = e.target.closest("td.cmd"); if (c) select(c.dataset.p.split(" ")); });
+
+// Column hover: highlight the hovered flag's cells and header. Column index = cellIndex, except in the
+// count row, which has no command cell (the "command" header spans both header rows).
+let hlCol = -1;
+function highlightCol(col) {
+  if (col === hlCol) return;
+  const t = document.querySelector("#matrix table"); if (!t) return;
+  for (const row of t.rows) {
+    const off = row.classList.contains("cnt") ? 1 : 0;
+    if (hlCol > 0) row.cells[hlCol - off]?.classList.remove("col-hl");
+    if (col > 0) row.cells[col - off]?.classList.add("col-hl");
+  }
+  hlCol = col;
+}
+document.getElementById("matrix").addEventListener("mouseover", e => {
+  const cell = e.target.closest("td, th");
+  if (!cell || !cell.closest("table.matrix")) return highlightCol(-1);
+  highlightCol(cell.cellIndex + (cell.parentElement.classList.contains("cnt") ? 1 : 0));
+});
+document.getElementById("matrix").addEventListener("mouseleave", () => highlightCol(-1));
 
 // ---------- short letters ----------
 function renderFlags() {
