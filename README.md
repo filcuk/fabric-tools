@@ -119,6 +119,42 @@ Add `--notify` to `run`, `refresh` or `watch` for a Windows notification when it
 
 _Semantic model history needs write permission on the model._
 
+## Semantic model security
+
+`semantic-model role` manages roles on a deployed model over XMLA: model permission, DAX row filters (RLS), object-level security (OLS) and members. Each change is a single command, or you can keep the roles in a `*.roles.json` file.
+
+```powershell
+# Roles with their permissions, filters, OLS and members
+fabric-tools semantic-model role list -t <workspaceId>:<modelId>
+
+# Create a role, filter a table and hide a column
+fabric-tools semantic-model role create -t <workspaceId>:<modelId> -r Sales --permission Read
+fabric-tools semantic-model role filter set -t <workspaceId>:<modelId> -r Sales --table Region --expression '[Country] = "UK"'
+fabric-tools semantic-model role ols set -t <workspaceId>:<modelId> -r Sales --table Sales --column Margin --access none
+fabric-tools semantic-model role member add -t <workspaceId>:<modelId> -r Sales --member someone@contoso.com
+
+# Keep roles in a file: export from dev, check and apply to prod
+fabric-tools semantic-model role export -o <devWorkspaceId>:<modelId> -t sales
+fabric-tools semantic-model role compare -o sales -t <prodWorkspaceId>:<modelId>
+fabric-tools semantic-model role apply -o sales -t <prodWorkspaceId>:<modelId> -d
+```
+
+A roles file looks like this (`role list` prints the same shape):
+
+```json
+{"roles": [
+  {"name": "Sales", "modelPermission": "Read", "tablePermissions": [
+    {"table": "Region", "filterExpression": "[Country] = \"UK\""},
+    {"table": "Sales", "columnPermissions": [{"column": "Margin", "metadataPermission": "None"}]}
+  ]}
+]}
+```
+
+- `apply` only changes what the file lists. Add `--prune` to delete roles that are not in the file.
+- Members usually differ per environment, so files leave them out. Use `--include-members` / `-i` to export and apply them as well.
+- A `.ftdep` can hold `semantic-model-role` entries (`file` and the model's `itemId`, plus optional `"prune": true` / `"includeMembers": true`). Pack deploy applies them right after the models.
+- The capacity must allow XMLA read/write. A semantic model's definition can hold roles too, so after `semantic-model deploy` apply the roles file again.
+
 ## Support
 
 |Item|One-way|Two-way|Notes|
@@ -128,7 +164,7 @@ _Semantic model history needs write permission on the model._
 |Dataflow Gen1|✅|🚫|No API support for overwrite.|
 |Data Pipeline|✅|✅||
 |User Data Function|✅|✅||
-|Semantic Model|✅|✅|RLS role members.|
+|Semantic Model|✅|✅|Roles, RLS filters, OLS and members via XMLA.|
 |Report|✅|✅|Standalone or model-joined operations.|
 |Paginated Report|✅|✅|No API support for sources & credentials.|
 |Org App|✅|✅||

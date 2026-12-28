@@ -198,7 +198,7 @@ Stopping a spinner must not leave a blank line and must not cursor-up into the p
 
 **Yes/no prompts:** use `Prompts.Confirm` / `Prompts.ConfirmOrAbort` (not raw Spectre.Console prompts). The prompt text gets the same option / alias / `fabric-tools …` highlighting as panel bodies (`Prose.RenderAnsi`, plain when the stream is not a colour terminal). Interactive-wizard questions are not styled, so keep flags and commands out of question text; print them on a `Prose.EchoHint` line before the question instead. Decline and Ctrl+C/EOF both become a user abort: `ConfirmationAbortedException` + Warning panel `Aborted by user.`, never a red `Operation failed.` glued to `[y/N]:`. Sync exits go through `SyncCommon.ExitUserAbort`. When `FABRIC_TOOLS_ENDPOINT` is active, `ConfirmOrAbort` puts a first line `Local endpoint <url> (FABRIC_TOOLS_ENDPOINT); no Azure sign-in.` above the question; local-only prompts (manifest delete/move, setup update) pass `remote: false` and omit it.
 
-XMLA role ops update the same spinner across stages (`connecting via XMLA` → `loading model` → `adding role member` / `saving model changes`, etc.) reported by `XmlaWatchdog` / `IXmlaRoleClient`.
+XMLA role ops update the same spinner across stages (`connecting via XMLA` → `loading model` → `adding role member` / `applying role changes` / `saving model changes`, etc.) reported by `XmlaWatchdog` / `IXmlaRoleClient`.
 
 ### Visual swatch
 

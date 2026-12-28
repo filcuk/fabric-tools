@@ -18,7 +18,7 @@ dotnet format
 dotnet run --project src/FabricTools.Cli -- --help
 ```
 
-- Projects: `src/FabricTools.Core` (logic), `src/FabricTools.Cli` (System.CommandLine surface only), `src/FabricTools.Tom` (semantic model role members), `tests/FabricTools.Tests` (xUnit, mocked HTTP)
+- Projects: `src/FabricTools.Core` (logic), `src/FabricTools.Cli` (System.CommandLine surface only), `src/FabricTools.Tom` (semantic model roles over XMLA), `tests/FabricTools.Tests` (xUnit, mocked HTTP)
 - Warnings are errors; `dotnet format` enforces `dotnet/.editorconfig`
 - Package versions are central in `dotnet/Directory.Packages.props`
 - Golden fixtures: `fixtures/` pins behaviour (parsing, GUID remap, `.ftdep`, diffs). The files came from the original Python CLI; edit them by hand after an intended behaviour change
@@ -100,13 +100,14 @@ git rev-parse latest v0.6.0
 
 Anyone who already fetched the old `latest` should re-fetch with `git fetch --tags --force`.
 
-## XMLA role membership
+## XMLA roles
 
-Product commands: `fabric-tools semantic-model role list|member add|member remove`.
+Product commands: `fabric-tools semantic-model role list|create|delete|rename|set|filter|ols|member|export|compare|apply`.
 
 - **Backend:** TOM (`Microsoft.AnalysisServices`) is built into the exe by `dotnet/src/FabricTools.Tom`. It needs the Windows Desktop framework, so the CLI and the tests target `net10.0-windows` while Core stays `net10.0`. REST dataset permissions are not RLS role members.
 - **Timeouts:** connect 15s (`FABRIC_TOOLS_XMLA_CONNECT_TIMEOUT`), overall 25s (`FABRIC_TOOLS_XMLA_TIMEOUT`). `XmlaWatchdog` runs the call on a background thread and gives up on it when `Connect` hangs. An abandoned call cannot start saving afterwards. Failures include the stage and data source.
 - **Personal workspace (My workspace):** XMLA requires the v2 URL `powerbi://api.powerbi.com/v2.0/{tenantId}/home/myworkspace/{UPN|oid}` (not `v1.0/myorg/My workspace`, which hangs in client libraries). It is built from workspace `type: Personal` and the signed-in token claims (object id preferred). The workspace must also have a `capacityId`; without one the command stops up front with `xmla_capacity_required`.
 - **Capacity / workspace** must allow **XMLA read/write**
 - Members are UPNs or Entra groups; service principals are not valid RLS role members
-- Add/remove are idempotent (`changed: false` when already present / absent)
+- Changes are idempotent (`changed: false` when the model already matches); the model is saved once, only when something changed
+- TOM tests build models offline (`new Database { Model = new Model() }`) and call `TomRoleChanges.Apply` / `TomRoleClient.Snapshot`; no test may reach real sign-in (pass a fake token, as `SemanticModelRoleFileTests` and the pack runner's role token hook do)
