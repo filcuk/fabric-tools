@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FabricTools.Cli/FabricTools.Cli.csproj" />
+    <Project Path="src/FabricTools.Core/FabricTools.Core.csproj" />
+    <Project Path="src/FabricTools.Tom/FabricTools.Tom.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FabricTools.Tests/FabricTools.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -22,9 +22,9 @@ Have you ever wanted to:
 
 ## Quick start
 
-1. Download the [latest release](https://github.com/filcuk/fabric-tools/releases/download/latest/fabric-tools.exe)
-1. Unblock the file (File → Properties)
-1. Install in PowerShell for improved speed and ease of access _(optional but recommended)_:
+1. Download the [latest release](https://github.com/filcuk/fabric-tools/releases/download/latest/fabric-tools.zip)
+1. Unblock the zip (File → Properties), then unzip it
+1. Install in PowerShell, so that `fabric-tools` works from any folder _(optional but recommended)_:
 
   ```powershell
   .\fabric-tools.exe setup install
@@ -108,6 +108,19 @@ fabric-tools env -h
 
 > [!WARNING]
 > User Data Function APIs do **not** support service principals.
+
+### Local emulator
+
+To run against a local emulator of the Fabric and Power BI APIs (such as textile) instead of a real tenant, set one loopback base URL:
+
+```powershell
+$env:FABRIC_TOOLS_ENDPOINT="http://127.0.0.1:5080"
+```
+
+- Fabric, Power BI and XMLA all go to that address (`/v1`, `/v1.0/myorg`, `/xmla/{workspaceId}`).
+- No Azure sign-in happens and service principal variables are ignored. A fake bearer token is sent; set `FABRIC_TOOLS_TOKEN` to choose it (only allowed with `FABRIC_TOOLS_ENDPOINT`).
+- Only `127.0.0.1`, `::1` or `localhost` are accepted; anything else stops with an error. Prefer `127.0.0.1`.
+- Change prompts and `fabric-tools env list` show the active endpoint. `FABRIC_TOOLS_READONLY` still applies.
 
 ## Troubleshooting
 

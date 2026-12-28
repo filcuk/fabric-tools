@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Windows-only because of FabricTools.Tom. -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>FabricTools.Cli</RootNamespace>
+    <AssemblyName>fabric-tools</AssemblyName>
+    <ApplicationIcon>..\..\..\res\app.ico</ApplicationIcon>
+    <Description>CLI for working with Microsoft Fabric artifacts.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FabricTools.Core\FabricTools.Core.csproj" />
+    <ProjectReference Include="..\FabricTools.Tom\FabricTools.Tom.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FabricTools.Tests" />
+  </ItemGroup>
+
+</Project>

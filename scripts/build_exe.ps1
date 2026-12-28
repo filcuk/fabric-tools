@@ -1,13 +1,10 @@
-# Build the Windows release executable for fabric-tools (Nuitka onefile).
+# Build the Windows release executable (single file, self-contained).
 # Usage (from repo root):
 #   powershell -ExecutionPolicy Bypass -File .\scripts\build_exe.ps1
 #
-# Prefers Python 3.12 when available (MinGW works; 3.13+ requires MSVC).
-#
-# Final artifact:
+# Final artifacts:
 #   dist\fabric-tools.exe
-#
-# Intermediate Nuitka output stays under dist\nuitka\ (not for distribution).
+#   dist\fabric-tools.zip (the same exe, for release downloads)
 
 param(
     [switch]$SkipSmoke
@@ -16,109 +13,46 @@ param(
 $ErrorActionPreference = "Stop"
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-Set-Location $RepoRoot
-
-$Python = "python"
-$PythonArgs = @()
-# Prefer 3.12 for Nuitka: --mingw64 is rejected on 3.13+.
-if (Get-Command py -ErrorAction SilentlyContinue) {
-    $Python = "py"
-    $Py312 = & py -3.12 -c "import sys; print(sys.version)" 2>$null
-    if ($LASTEXITCODE -eq 0 -and $Py312) {
-        $PythonArgs = @("-3.12")
-        Write-Host "Using Python 3.12 for Nuitka (MinGW-compatible)."
-    }
-    else {
-        $PythonArgs = @("-3")
-        Write-Host "Using default Python 3.x for Nuitka (3.13+ needs MSVC)."
-    }
-}
-
-Write-Host "Installing project with build extras (includes Nuitka)..."
-& $Python @PythonArgs -m pip install -e ".[build]" -q
-if ($LASTEXITCODE -ne 0) {
-    throw "pip install failed with exit code $LASTEXITCODE"
-}
-
+$Project = Join-Path $RepoRoot "dotnet\src\FabricTools.Cli\FabricTools.Cli.csproj"
 $DistDir = Join-Path $RepoRoot "dist"
-$OutputDir = Join-Path $DistDir "nuitka"
-$PublishOnefile = Join-Path $DistDir "fabric-tools.exe"
-$StaleStandalonePublish = Join-Path $DistDir "fabric-tools"
-New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
+$PublishDir = Join-Path $DistDir "publish"
+$Exe = Join-Path $DistDir "fabric-tools.exe"
+$Zip = Join-Path $DistDir "fabric-tools.zip"
 
-function Invoke-NuitkaBuild {
-    param(
-        [Parameter(Mandatory = $true)]
-        [ValidateSet("standalone", "onefile")]
-        [string]$Mode
-    )
-
-    Write-Host "Building Nuitka $Mode..."
-    $CmdArgs = & $Python @PythonArgs -c @"
-from pathlib import Path
-import sys
-sys.path.insert(0, r'$RepoRoot\packaging')
-from nuitka_options import nuitka_command
-print('\n'.join(nuitka_command(Path(r'$RepoRoot'), mode='$Mode', output_dir=Path(r'$OutputDir'))))
-"@
-    if ($LASTEXITCODE -ne 0) {
-        throw "Failed to resolve Nuitka $Mode arguments"
-    }
-
-    $ArgList = @($CmdArgs -split "`n" | Where-Object { $_ -ne "" })
-    & $Python @PythonArgs @ArgList
-    if ($LASTEXITCODE -ne 0) {
-        throw "Nuitka $Mode build failed with exit code $LASTEXITCODE"
-    }
+if (Test-Path $PublishDir) {
+    Remove-Item -Recurse -Force $PublishDir
 }
 
-$BuildTimer = [System.Diagnostics.Stopwatch]::StartNew()
-
-# --mode=onefile already performs a standalone build internally, then packs it.
-Invoke-NuitkaBuild -Mode "onefile"
-
-$OnefileSource = Join-Path $OutputDir "fabric-tools.exe"
-if (-not (Test-Path $OnefileSource)) {
-    throw "Expected onefile output not found: $OnefileSource"
+Write-Host "Publishing $Project (win-x64, single-file)..."
+& dotnet publish $Project -p:PublishProfile=win-x64
+if ($LASTEXITCODE -ne 0) {
+    throw "dotnet publish failed with exit code $LASTEXITCODE"
 }
 
-$BuildTimer.Stop()
-Write-Host ("Build duration: {0:hh\:mm\:ss\.fff} ({1:N1}s)" -f $BuildTimer.Elapsed, $BuildTimer.Elapsed.TotalSeconds)
-
-Write-Host "Publishing single exe to dist\fabric-tools.exe..."
-Copy-Item -LiteralPath $OnefileSource -Destination $PublishOnefile -Force
-
-# Remove multi-file trees that are not for distribution.
-if (Test-Path $StaleStandalonePublish) {
-    Remove-Item -LiteralPath $StaleStandalonePublish -Recurse -Force
+$Published = Join-Path $PublishDir "fabric-tools.exe"
+if (-not (Test-Path $Published)) {
+    throw "Expected $Published after publish"
 }
-foreach ($bak in @(
-        "$PublishOnefile.previous.bak",
-        "$PublishOnefile.nuitka-orphan.bak"
-    )) {
-    if (Test-Path $bak) {
-        Remove-Item -LiteralPath $bak -Force
-    }
+
+$Extra = Get-ChildItem $PublishDir | Where-Object { $_.Name -ne "fabric-tools.exe" }
+if ($Extra) {
+    throw "Publish output should be one file; also found: $($Extra.Name -join ', ')"
 }
+
+Move-Item -Force $Published $Exe
+Remove-Item $PublishDir
 
 if (-not $SkipSmoke) {
-    Write-Host "Smoke-testing onefile --help..."
-    & $PublishOnefile --help
+    Write-Host "Smoke test..."
+    & $Exe --version
     if ($LASTEXITCODE -ne 0) {
-        throw "Nuitka onefile --help failed with exit code $LASTEXITCODE"
-    }
-
-    Write-Host "Smoke-testing onefile setup status..."
-    & $PublishOnefile setup status
-    if ($LASTEXITCODE -ne 0) {
-        throw "Nuitka onefile setup status failed with exit code $LASTEXITCODE"
+        throw "Smoke test failed: --version exit code $LASTEXITCODE"
     }
 }
 
-Write-Host ""
-Write-Host "Nuitka onefile build succeeded." -ForegroundColor Green
-Write-Host "Final artifact: $PublishOnefile" -ForegroundColor Green
-Write-Host "Distribute that single exe. Portable runs extract on each launch;"
-Write-Host "  .\dist\fabric-tools.exe setup install"
-Write-Host "copies a fast unpacked tree under %LOCALAPPDATA%\fabric-tools\app"
-Write-Host "Intermediate build tree (not for distribution): $OutputDir"
+Compress-Archive -Force -Path $Exe -DestinationPath $Zip -CompressionLevel Optimal
+
+foreach ($File in $Exe, $Zip) {
+    $SizeMb = [math]::Round((Get-Item $File).Length / 1MB, 1)
+    Write-Host "Built $File ($SizeMb MB)"
+}

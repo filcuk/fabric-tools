@@ -1,0 +1,58 @@
+{
+  "cases": [
+    {
+      "name": "full",
+      "json": "{\"version\": \"1.0\", \"name\": \" Sales é \", \"partitions\": [1], \"entities\": [{\"partitions\": [{\"name\": \"p\"}], \"name\": \"Q\\u0001\", \"attributes\": [{\"z\": 1.50, \"a\": null}, 1e3, []]}, \"text\", null], \"pbi:mashup\": {\"document\": \"section \\\"S\\\";\\r\\n\\tshared <a> & 中;\"}}",
+      "file": "{\n  \"version\": \"1.0\",\n  \"name\": \" Sales é \",\n  \"partitions\": [\n    1\n  ],\n  \"entities\": [\n    {\n      \"partitions\": [\n        {\n          \"name\": \"p\"\n        }\n      ],\n      \"name\": \"Q\\u0001\",\n      \"attributes\": [\n        {\n          \"z\": 1.5,\n          \"a\": null\n        },\n        1000.0,\n        []\n      ]\n    },\n    \"text\",\n    null\n  ],\n  \"pbi:mashup\": {\n    \"document\": \"section \\\"S\\\";\\r\\n\\tshared <a> & 中;\"\n  }\n}\n",
+      "import": "{\"version\":\"1.0\",\"name\":\" Sales é \",\"entities\":[{\"name\":\"Q\\u0001\",\"attributes\":[{\"z\":1.5,\"a\":null},1000.0,[]]},\"text\",null],\"pbi:mashup\":{\"document\":\"section \\\"S\\\";\\r\\n\\tshared <a> & 中;\"}}",
+      "renamed": "{\"version\":\"1.0\",\"name\":\"New\",\"entities\":[{\"name\":\"Q\\u0001\",\"attributes\":[{\"z\":1.5,\"a\":null},1000.0,[]]},\"text\",null],\"pbi:mashup\":{\"document\":\"section \\\"S\\\";\\r\\n\\tshared <a> & 中;\"}}",
+      "diff": "{\n  \"entities\": [\n    {\n      \"attributes\": [\n        {\n          \"a\": null,\n          \"z\": 1.5\n        },\n        1000.0,\n        []\n      ],\n      \"name\": \"Q\\u0001\"\n    },\n    \"text\",\n    null\n  ],\n  \"name\": \" Sales é \",\n  \"pbi:mashup\": {\n    \"document\": \"section \\\"S\\\";\\r\\n\\tshared <a> & 中;\"\n  },\n  \"version\": \"1.0\"\n}\n"
+    },
+    {
+      "name": "name_only",
+      "json": "{\"name\": \"Orders\"}",
+      "file": "{\n  \"name\": \"Orders\"\n}\n",
+      "import": "{\"name\":\"Orders\"}",
+      "renamed": "{\"name\":\"New\"}",
+      "diff": "{\n  \"name\": \"Orders\"\n}\n"
+    },
+    {
+      "name": "null_entities",
+      "json": "{\"name\": \"Orders\", \"entities\": null}",
+      "file": "{\n  \"name\": \"Orders\",\n  \"entities\": null\n}\n",
+      "import": "{\"name\":\"Orders\",\"entities\":null}",
+      "renamed": "{\"name\":\"New\",\"entities\":null}",
+      "diff": "{\n  \"entities\": null,\n  \"name\": \"Orders\"\n}\n"
+    },
+    {
+      "name": "entities_object",
+      "json": "{\"name\": \"Orders\", \"entities\": {}}",
+      "error": "x: 'entities' must be a list when present"
+    },
+    {
+      "name": "blank_name",
+      "json": "{\"name\": \"  \"}",
+      "error": "x: missing non-empty string 'name'"
+    },
+    {
+      "name": "number_name",
+      "json": "{\"name\": 5}",
+      "error": "x: missing non-empty string 'name'"
+    },
+    {
+      "name": "missing_name",
+      "json": "{\"entities\": []}",
+      "error": "x: missing non-empty string 'name'"
+    },
+    {
+      "name": "array",
+      "json": "[]",
+      "error": "x: expected a JSON object"
+    },
+    {
+      "name": "null",
+      "json": "null",
+      "error": "x: expected a JSON object"
+    }
+  ]
+}

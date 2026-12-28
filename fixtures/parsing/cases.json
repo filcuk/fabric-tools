@@ -1,0 +1,1124 @@
+{
+  "workItems": [
+    {
+      "name": "download single",
+      "mode": "download",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "target": null,
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+          "file": null,
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "download csv broadcast path",
+      "mode": "download",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222,33333333-3333-3333-3333-333333333333"
+      ],
+      "target": [
+        "one.ipynb"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+          "file": "one.ipynb",
+          "origin": null
+        },
+        {
+          "target": "11111111-1111-1111-1111-111111111111:33333333-3333-3333-3333-333333333333",
+          "file": "one.ipynb",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "download pair paths",
+      "mode": "download",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222,33333333-3333-3333-3333-333333333333"
+      ],
+      "target": [
+        "a.ipynb,b.ipynb"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+          "file": "a.ipynb",
+          "origin": null
+        },
+        {
+          "target": "11111111-1111-1111-1111-111111111111:33333333-3333-3333-3333-333333333333",
+          "file": "b.ipynb",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "download path count mismatch",
+      "mode": "download",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222,33333333-3333-3333-3333-333333333333"
+      ],
+      "target": [
+        "a.ipynb",
+        "b.ipynb",
+        "c.ipynb"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "target/target path count mismatch: 2 target(s), 3 target path(s). Use equal counts, or one target path to broadcast to all targets."
+    },
+    {
+      "name": "download two workspaces",
+      "mode": "download",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+        "44444444-4444-4444-4444-444444444444:33333333-3333-3333-3333-333333333333"
+      ],
+      "target": null,
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "download allows only one workspace; got 2: 11111111-1111-1111-1111-111111111111, 44444444-4444-4444-4444-444444444444"
+    },
+    {
+      "name": "download remote target",
+      "mode": "download",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111:33333333-3333-3333-3333-333333333333"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "download --target must be a local path when set (remote to pull belongs in --origin)"
+    },
+    {
+      "name": "download local origin",
+      "mode": "download",
+      "origin": [
+        "a.ipynb"
+      ],
+      "target": null,
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "download --origin must be a remote selector (workspace:artifact)"
+    },
+    {
+      "name": "download missing origin",
+      "mode": "download",
+      "origin": null,
+      "target": [
+        "a.ipynb"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "download requires --origin remote selector(s)"
+    },
+    {
+      "name": "download workspace only origin",
+      "mode": "download",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111"
+      ],
+      "target": null,
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "--origin requires workspace:artifact; got '11111111-1111-1111-1111-111111111111' (workspace only is not allowed)"
+    },
+    {
+      "name": "download missing artifact colon",
+      "mode": "download",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111:"
+      ],
+      "target": null,
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "--origin requires workspace:artifact; missing artifact id on '11111111-1111-1111-1111-111111111111:'"
+    },
+    {
+      "name": "download wildcard unexpanded",
+      "mode": "download",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111:*"
+      ],
+      "target": null,
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "download received unexpanded workspace:* selector(s): 11111111-1111-1111-1111-111111111111:*"
+    },
+    {
+      "name": "download dry run origin",
+      "mode": "download",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "target": null,
+      "dryRun": true,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+          "file": null,
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "download braces and upper",
+      "mode": "download",
+      "origin": [
+        "{11111111-1111-1111-1111-111111111111}:22222222222222222222222222222222"
+      ],
+      "target": null,
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+          "file": null,
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "deploy create",
+      "mode": "deploy",
+      "origin": [
+        "./nb.ipynb"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": "11111111-1111-1111-1111-111111111111",
+          "file": "nb.ipynb",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "deploy create multi workspace csv",
+      "mode": "deploy",
+      "origin": [
+        "nb.ipynb"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111, 44444444-4444-4444-4444-444444444444"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": "11111111-1111-1111-1111-111111111111",
+          "file": "nb.ipynb",
+          "origin": null
+        },
+        {
+          "target": "44444444-4444-4444-4444-444444444444",
+          "file": "nb.ipynb",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "deploy overwrite shorthand",
+      "mode": "deploy",
+      "origin": [
+        "nb.ipynb"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222,33333333-3333-3333-3333-333333333333"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+          "file": "nb.ipynb",
+          "origin": null
+        },
+        {
+          "target": "11111111-1111-1111-1111-111111111111:33333333-3333-3333-3333-333333333333",
+          "file": "nb.ipynb",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "deploy overwrite two workspaces one flag",
+      "mode": "deploy",
+      "origin": [
+        "nb.ipynb"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222,44444444-4444-4444-4444-444444444444:33333333-3333-3333-3333-333333333333"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "one --target value may only refer to one workspace for overwrite targets; got 2: 11111111-1111-1111-1111-111111111111, 44444444-4444-4444-4444-444444444444. Use separate flags per workspace."
+    },
+    {
+      "name": "deploy mix create and overwrite",
+      "mode": "deploy",
+      "origin": [
+        "a.ipynb",
+        "b.ipynb"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111",
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "deploy cannot mix create targets (workspace only) and overwrite targets (workspace:artifact) in one invocation"
+    },
+    {
+      "name": "deploy download shaped",
+      "mode": "deploy",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "target": [
+        "one.ipynb"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+          "file": "one.ipynb",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "deploy remote origin workspace only",
+      "mode": "deploy",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111"
+      ],
+      "target": [
+        "44444444-4444-4444-4444-444444444444:33333333-3333-3333-3333-333333333333"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "deploy remote --origin requires workspace:artifact; missing artifact id on: 11111111-1111-1111-1111-111111111111"
+    },
+    {
+      "name": "deploy origin broadcast",
+      "mode": "deploy",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+        "44444444-4444-4444-4444-444444444444:33333333-3333-3333-3333-333333333333"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+          "file": null,
+          "origin": "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+        },
+        {
+          "target": "44444444-4444-4444-4444-444444444444:33333333-3333-3333-3333-333333333333",
+          "file": null,
+          "origin": "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+        }
+      ]
+    },
+    {
+      "name": "deploy origin count mismatch",
+      "mode": "deploy",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222,33333333-3333-3333-3333-333333333333"
+      ],
+      "target": [
+        "44444444-4444-4444-4444-444444444444:22222222-2222-2222-2222-222222222222,33333333-3333-3333-3333-333333333333,aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "target/origin count mismatch: 3 target(s), 2 origin(s). Use equal counts, or one origin to broadcast to all targets."
+    },
+    {
+      "name": "deploy path count mismatch",
+      "mode": "deploy",
+      "origin": [
+        "a.ipynb,b.ipynb"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222,33333333-3333-3333-3333-333333333333,aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "target/origin path count mismatch: 3 target(s), 2 origin path(s). Use equal counts, or one origin path to broadcast to all targets."
+    },
+    {
+      "name": "deploy mixed origin flag",
+      "mode": "deploy",
+      "origin": [
+        "a.ipynb",
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "--origin cannot mix remote selectors and local paths across repeated flags"
+    },
+    {
+      "name": "deploy mixed origin csv",
+      "mode": "deploy",
+      "origin": [
+        "a.ipynb,11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "--origin value mixes remote selectors and local paths: 'a.ipynb,11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222'"
+    },
+    {
+      "name": "deploy local both sides",
+      "mode": "deploy",
+      "origin": [
+        "a.ipynb"
+      ],
+      "target": [
+        "b.ipynb"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "deploy requires a remote selector on one side (cannot use local paths for both --origin and --target)"
+    },
+    {
+      "name": "deploy no remote",
+      "mode": "deploy",
+      "origin": [
+        "a.ipynb"
+      ],
+      "target": null,
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "deploy requires a remote selector on --origin or --target"
+    },
+    {
+      "name": "deploy invalid remote selector",
+      "mode": "deploy",
+      "origin": [
+        "a.ipynb"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111:not-a-guid"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "invalid --target remote selector: '11111111-1111-1111-1111-111111111111:not-a-guid'"
+    },
+    {
+      "name": "deploy malformed guid is path",
+      "mode": "deploy",
+      "origin": [
+        "a.ipynb"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-11111111111g"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "deploy requires a remote selector on one side (cannot use local paths for both --origin and --target)"
+    },
+    {
+      "name": "deploy empty value",
+      "mode": "deploy",
+      "origin": [
+        "a.ipynb"
+      ],
+      "target": [
+        " , "
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "empty --target value"
+    },
+    {
+      "name": "deploy create only ok",
+      "mode": "deploy",
+      "origin": [
+        "model.json"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": true,
+      "items": [
+        {
+          "target": "11111111-1111-1111-1111-111111111111",
+          "file": "model.json",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "deploy create only artifact",
+      "mode": "deploy",
+      "origin": [
+        "model.json"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": true,
+      "error": "dataflow-gen1 deploy supports create only (workspace targets); got artifact target(s): 11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+    },
+    {
+      "name": "deploy create only wildcard",
+      "mode": "deploy",
+      "origin": [
+        "model.json"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111:*"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": true,
+      "error": "dataflow-gen1 deploy supports create only (workspace targets); got workspace:* selector(s): 11111111-1111-1111-1111-111111111111:*"
+    },
+    {
+      "name": "deploy dry run target path only",
+      "mode": "deploy",
+      "origin": null,
+      "target": [
+        "a.ipynb"
+      ],
+      "dryRun": true,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": null,
+          "file": "a.ipynb",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "deploy dry run origin path only",
+      "mode": "deploy",
+      "origin": [
+        "a.ipynb"
+      ],
+      "target": null,
+      "dryRun": true,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": null,
+          "file": "a.ipynb",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "deploy dry run nothing",
+      "mode": "deploy",
+      "origin": null,
+      "target": null,
+      "dryRun": true,
+      "deployCreateOnly": false,
+      "error": "--dry-run requires at least one --target or --origin"
+    },
+    {
+      "name": "deploy dry run targets only",
+      "mode": "deploy",
+      "origin": null,
+      "target": [
+        "11111111-1111-1111-1111-111111111111"
+      ],
+      "dryRun": true,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": "11111111-1111-1111-1111-111111111111",
+          "file": null,
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "deploy dry run remote origin only",
+      "mode": "deploy",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "target": null,
+      "dryRun": true,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": null,
+          "file": null,
+          "origin": "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+        }
+      ]
+    },
+    {
+      "name": "deploy windows path",
+      "mode": "deploy",
+      "origin": [
+        "C:\\work\\nb.ipynb"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": "11111111-1111-1111-1111-111111111111",
+          "file": "C:/work/nb.ipynb",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "compare one to one",
+      "mode": "compare",
+      "origin": [
+        "one.ipynb"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+          "file": "one.ipynb",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "compare broadcast rejected",
+      "mode": "compare",
+      "origin": [
+        "one.ipynb"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222,11111111-1111-1111-1111-111111111111:33333333-3333-3333-3333-333333333333"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "compare requires a 1:1 match between --target and --origin (got 2 target(s) and 1 origin path(s); broadcast is not allowed)"
+    },
+    {
+      "name": "compare remote origins mismatch",
+      "mode": "compare",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+        "44444444-4444-4444-4444-444444444444:33333333-3333-3333-3333-333333333333"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "compare requires a 1:1 match between --target and --origin (got 2 target(s) and 1 origin(s); broadcast is not allowed)"
+    },
+    {
+      "name": "compare remote pair",
+      "mode": "compare",
+      "origin": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "target": [
+        "44444444-4444-4444-4444-444444444444:33333333-3333-3333-3333-333333333333"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": "44444444-4444-4444-4444-444444444444:33333333-3333-3333-3333-333333333333",
+          "file": null,
+          "origin": "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+        }
+      ]
+    },
+    {
+      "name": "compare local both",
+      "mode": "compare",
+      "origin": [
+        "a.ipynb"
+      ],
+      "target": [
+        "b.ipynb"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "compare requires a remote selector on one side (cannot use local paths for both --origin and --target)"
+    },
+    {
+      "name": "compare workspace only target",
+      "mode": "compare",
+      "origin": [
+        "a.ipynb"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "--target requires workspace:artifact; got '11111111-1111-1111-1111-111111111111' (workspace only is not allowed)"
+    },
+    {
+      "name": "compare dry run targets two workspaces",
+      "mode": "compare",
+      "origin": null,
+      "target": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+        "44444444-4444-4444-4444-444444444444:33333333-3333-3333-3333-333333333333"
+      ],
+      "dryRun": true,
+      "deployCreateOnly": false,
+      "error": "compare allows only one workspace; got 2: 11111111-1111-1111-1111-111111111111, 44444444-4444-4444-4444-444444444444"
+    },
+    {
+      "name": "delete targets",
+      "mode": "delete",
+      "origin": null,
+      "target": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+        "44444444-4444-4444-4444-444444444444:33333333-3333-3333-3333-333333333333"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "items": [
+        {
+          "target": "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+          "file": null,
+          "origin": null
+        },
+        {
+          "target": "44444444-4444-4444-4444-444444444444:33333333-3333-3333-3333-333333333333",
+          "file": null,
+          "origin": null
+        }
+      ]
+    },
+    {
+      "name": "delete origin rejected",
+      "mode": "delete",
+      "origin": [
+        "a.ipynb"
+      ],
+      "target": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "delete only accepts remote --target selector(s)"
+    },
+    {
+      "name": "delete workspace only",
+      "mode": "delete",
+      "origin": null,
+      "target": [
+        "11111111-1111-1111-1111-111111111111"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "--target requires workspace:artifact; got '11111111-1111-1111-1111-111111111111' (workspace only is not allowed)"
+    },
+    {
+      "name": "delete wildcard unexpanded",
+      "mode": "delete",
+      "origin": null,
+      "target": [
+        "11111111-1111-1111-1111-111111111111:*"
+      ],
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "delete received unexpanded workspace:* selector(s): 11111111-1111-1111-1111-111111111111:*"
+    },
+    {
+      "name": "delete dry run nothing",
+      "mode": "delete",
+      "origin": null,
+      "target": null,
+      "dryRun": true,
+      "deployCreateOnly": false,
+      "error": "--dry-run delete requires at least one --target"
+    },
+    {
+      "name": "delete no targets",
+      "mode": "delete",
+      "origin": null,
+      "target": null,
+      "dryRun": false,
+      "deployCreateOnly": false,
+      "error": "--target is required unless --dry-run is used with --origin only"
+    }
+  ],
+  "rejoinArgv": [
+    {
+      "argv": [
+        "notebook",
+        "compare",
+        "-t",
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222,",
+        "11111111-1111-1111-1111-111111111111:33333333-3333-3333-3333-333333333333,",
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+        "-o",
+        "nb.ipynb"
+      ],
+      "expected": [
+        "notebook",
+        "compare",
+        "-t",
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222, 11111111-1111-1111-1111-111111111111:33333333-3333-3333-3333-333333333333, 11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+        "-o",
+        "nb.ipynb"
+      ]
+    },
+    {
+      "argv": [
+        "notebook",
+        "download",
+        "-o",
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+        "-t",
+        "a.ipynb"
+      ],
+      "expected": [
+        "notebook",
+        "download",
+        "-o",
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+        "-t",
+        "a.ipynb"
+      ]
+    },
+    {
+      "argv": [
+        "notebook",
+        "deploy",
+        "-c",
+        "1,",
+        "3,",
+        "5",
+        "-t",
+        "11111111-1111-1111-1111-111111111111"
+      ],
+      "expected": [
+        "notebook",
+        "deploy",
+        "-c",
+        "1, 3, 5",
+        "-t",
+        "11111111-1111-1111-1111-111111111111"
+      ]
+    },
+    {
+      "argv": [
+        "notebook",
+        "deploy",
+        "--target=a,",
+        "b",
+        "-r",
+        "m.json,",
+        "-s"
+      ],
+      "expected": [
+        "notebook",
+        "deploy",
+        "--target=a,",
+        "b",
+        "-r",
+        "m.json,",
+        "-s"
+      ]
+    },
+    {
+      "argv": [
+        "pipeline",
+        "deploy",
+        "--remap",
+        "a.json,",
+        "b.json",
+        "x"
+      ],
+      "expected": [
+        "pipeline",
+        "deploy",
+        "--remap",
+        "a.json, b.json",
+        "x"
+      ]
+    }
+  ],
+  "sanitize": [
+    {
+      "name": "Sales ETL",
+      "expected": "Sales ETL"
+    },
+    {
+      "name": "  a<b>c:d  ",
+      "expected": "a_b_c_d"
+    },
+    {
+      "name": "q\"u/o\\t|e?*",
+      "expected": "q_u_o_t_e__"
+    },
+    {
+      "name": "trailing. . ",
+      "expected": "trailing"
+    },
+    {
+      "name": "...",
+      "expected": "download"
+    },
+    {
+      "name": "",
+      "expected": "download"
+    },
+    {
+      "name": "tab\there",
+      "expected": "tab_here"
+    },
+    {
+      "name": "Café ✓",
+      "expected": "Café ✓"
+    }
+  ],
+  "defaultDownloadPaths": [
+    {
+      "names": [
+        "Notebook1",
+        "Notebook1",
+        "notebook1",
+        "Other"
+      ],
+      "extension": ".ipynb",
+      "expected": [
+        "Notebook1.ipynb",
+        "Notebook1 (2).ipynb",
+        "notebook1 (3).ipynb",
+        "Other.ipynb"
+      ]
+    },
+    {
+      "names": [
+        "Flow",
+        "flow (2)",
+        "Flow"
+      ],
+      "extension": "json",
+      "expected": [
+        "Flow.json",
+        "flow (2).json",
+        "Flow (3).json"
+      ]
+    }
+  ],
+  "ensureKindPathSuffix": [
+    {
+      "path": "ETL",
+      "canonical": ".ipynb",
+      "accepted": null,
+      "expected": "ETL.ipynb"
+    },
+    {
+      "path": "ETL.ipynb",
+      "canonical": ".ipynb",
+      "accepted": null,
+      "expected": "ETL.ipynb"
+    },
+    {
+      "path": "ETL.Notebook",
+      "canonical": ".ipynb",
+      "accepted": [
+        ".ipynb",
+        ".Notebook"
+      ],
+      "expected": "ETL.Notebook"
+    },
+    {
+      "path": "dir/myApp",
+      "canonical": "OrgApp",
+      "accepted": null,
+      "expected": "dir/myApp.OrgApp"
+    },
+    {
+      "path": "myApp.orgapp",
+      "canonical": ".OrgApp",
+      "accepted": null,
+      "expected": "myApp.orgapp"
+    },
+    {
+      "path": "./a/b.c",
+      "canonical": ".Report",
+      "accepted": null,
+      "expected": "a/b.c.Report"
+    }
+  ],
+  "expand": [
+    {
+      "rows": [
+        {
+          "id": "22222222-2222-2222-2222-222222222222",
+          "displayName": "Sales ETL"
+        },
+        {
+          "id": "",
+          "objectId": "33333333-3333-3333-3333-333333333333",
+          "name": "Gen1 'quoted' Flow"
+        },
+        {
+          "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "displayName": ""
+        }
+      ],
+      "filter": null,
+      "kind": "Notebook",
+      "expected": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+        "11111111-1111-1111-1111-111111111111:33333333-3333-3333-3333-333333333333",
+        "11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "44444444-4444-4444-4444-444444444444:22222222-2222-2222-2222-222222222222"
+      ]
+    },
+    {
+      "rows": [
+        {
+          "id": "22222222-2222-2222-2222-222222222222",
+          "displayName": "Sales ETL"
+        },
+        {
+          "id": "",
+          "objectId": "33333333-3333-3333-3333-333333333333",
+          "name": "Gen1 'quoted' Flow"
+        },
+        {
+          "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "displayName": ""
+        }
+      ],
+      "filter": "etl",
+      "kind": "Notebook",
+      "expected": [
+        "11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222",
+        "44444444-4444-4444-4444-444444444444:22222222-2222-2222-2222-222222222222"
+      ]
+    },
+    {
+      "rows": [
+        {
+          "id": "22222222-2222-2222-2222-222222222222",
+          "displayName": "Sales ETL"
+        },
+        {
+          "id": "",
+          "objectId": "33333333-3333-3333-3333-333333333333",
+          "name": "Gen1 'quoted' Flow"
+        },
+        {
+          "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "displayName": ""
+        }
+      ],
+      "filter": "FLOW",
+      "kind": "Notebook",
+      "expected": [
+        "11111111-1111-1111-1111-111111111111:33333333-3333-3333-3333-333333333333",
+        "44444444-4444-4444-4444-444444444444:22222222-2222-2222-2222-222222222222"
+      ]
+    },
+    {
+      "rows": [
+        {
+          "id": "22222222-2222-2222-2222-222222222222",
+          "displayName": "Sales ETL"
+        },
+        {
+          "id": "",
+          "objectId": "33333333-3333-3333-3333-333333333333",
+          "name": "Gen1 'quoted' Flow"
+        },
+        {
+          "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "displayName": ""
+        }
+      ],
+      "filter": "'quoted'",
+      "kind": "Notebook",
+      "expected": [
+        "11111111-1111-1111-1111-111111111111:33333333-3333-3333-3333-333333333333",
+        "44444444-4444-4444-4444-444444444444:22222222-2222-2222-2222-222222222222"
+      ]
+    },
+    {
+      "rows": [
+        {
+          "id": "22222222-2222-2222-2222-222222222222",
+          "displayName": "Sales ETL"
+        },
+        {
+          "id": "",
+          "objectId": "33333333-3333-3333-3333-333333333333",
+          "name": "Gen1 'quoted' Flow"
+        },
+        {
+          "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "displayName": ""
+        }
+      ],
+      "filter": "missing",
+      "kind": "Notebook",
+      "error": "no Notebook items matching filter 'missing' in workspace 1111111"
+    },
+    {
+      "rows": [
+        {
+          "id": "22222222-2222-2222-2222-222222222222",
+          "displayName": "Sales ETL"
+        },
+        {
+          "id": "",
+          "objectId": "33333333-3333-3333-3333-333333333333",
+          "name": "Gen1 'quoted' Flow"
+        },
+        {
+          "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "displayName": ""
+        }
+      ],
+      "filter": "it's",
+      "kind": "Notebook",
+      "error": "no Notebook items matching filter \"it's\" in workspace 1111111"
+    }
+  ]
+}

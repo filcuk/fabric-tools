@@ -119,7 +119,7 @@ list APIs for gen1 / paginated reports); zero matches is an error. Manifests sta
 | `--silent` | `-s` | mutating / install offer | Skip confirms; no Install-Module prompt |
 | `--dry-run` | `-d` | all role cmds | Resolve/plan only; no XMLA mutation |
 
-Windows + SqlServer PSGallery module; XMLA read/write capacity required.
+Windows + SqlServer PSGallery module; XMLA read/write capacity required. The .NET port has TOM built in: no module, and `-s` only skips confirms.
 
 ## Removed (do not reintroduce)
 

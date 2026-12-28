@@ -1,0 +1,382 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using FabricTools.Cli;
+using FabricTools.Clients;
+using FabricTools.Kinds.Pipeline;
+using FabricTools.Parsing;
+using FabricTools.Sync;
+using FabricTools.Sync.Kinds;
+using FabricTools.Ui;
+
+namespace FabricTools.Tests;
+
+/// <summary>Run / refresh runner, pipeline progress and CLI wiring (ports test_item_job*.py and test_pipeline_progress.py).</summary>
+[Collection(SerialConsoleTests.Name)]
+public class ItemJobTests
+{
+    private const string WS = "11111111-1111-1111-1111-111111111111";
+    private const string A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    private const string B = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    private const string One = WS + ":" + A;
+    private const string All = WS + ":*";
+
+    private const string Content = """
+        {"properties": {"activities": [
+          {"name": "Wait1", "type": "Wait"},
+          {"name": "ForEachTable", "type": "ForEach", "typeProperties": {"activities": [{"name": "CopyTable"}]}},
+          {"name": "Notify", "type": "WebActivity"}, {"name": "Wait1", "type": "Wait"}, {"type": "Wait"}]}}
+        """;
+
+    /// <summary>Fabric + Power BI service with two items; <see cref="Statuses"/> scripts the polls of each item's job.</summary>
+    private sealed class Fake
+    {
+        public Fake() => Http = new MockHttp(Handle);
+
+        public MockHttp Http { get; }
+
+        public string Type { get; set; } = "DataPipeline";
+
+        public Dictionary<string, Queue<string>> Statuses { get; } = [];
+
+        public Func<SeenRequest, HttpResponseMessage?>? Intercept { get; set; }
+
+        public IEnumerable<string> Started => Http.Requests
+            .Where(r => r.Method == HttpMethod.Post && (r.Path.EndsWith("/instances", StringComparison.Ordinal) || r.Path.EndsWith("/refreshes", StringComparison.Ordinal)))
+            .Select(r => r.Path);
+
+        public IEnumerable<SeenRequest> Polls => Http.Requests.Where(r => r.Path.Contains("/jobs/instances/", StringComparison.Ordinal));
+
+        private HttpResponseMessage Handle(SeenRequest request)
+        {
+            if (Intercept?.Invoke(request) is { } custom)
+            {
+                return custom;
+            }
+
+            var path = request.Path;
+            var id = path.Contains(B, StringComparison.Ordinal) ? B : A;
+            if (path.EndsWith("/queryactivityruns", StringComparison.Ordinal))
+            {
+                return MockHttp.Respond(200, new JsonObject { ["value"] = new JsonArray(Run("Wait1", "InProgress", "1")) });
+            }
+
+            if (path.EndsWith("/getDefinition", StringComparison.Ordinal))
+            {
+                return MockHttp.Respond(200, new JsonObject
+                {
+                    ["definition"] = new JsonObject
+                    {
+                        ["parts"] = new JsonArray(new JsonObject
+                        {
+                            ["path"] = "pipeline-content.json",
+                            ["payload"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(Content)),
+                            ["payloadType"] = "InlineBase64",
+                        }),
+                    },
+                });
+            }
+
+            if (path.EndsWith("/refreshes", StringComparison.Ordinal))
+            {
+                return request.Method == HttpMethod.Post
+                    ? MockHttp.Respond(202, null, ("Location", "https://x/groups/g/datasets/d/refreshes/rf-1"), ("x-ms-request-id", "req-1"))
+                    : MockHttp.Respond(200, new JsonObject { ["value"] = new JsonArray(new JsonObject { ["requestId"] = "rf-1", ["status"] = "Completed" }) });
+            }
+
+            if (request.Method == HttpMethod.Post)
+            {
+                return MockHttp.Respond(202, null, ("Location", $"https://x/v1/workspaces/w/items/i/jobs/instances/job-{id[..4]}"), ("Retry-After", "1"));
+            }
+
+            if (path.Contains("/jobs/instances/", StringComparison.Ordinal))
+            {
+                var status = Statuses.TryGetValue(id, out var queue) && queue.Count > 0 ? queue.Dequeue() : "Completed";
+                var body = new JsonObject { ["status"] = status };
+                if (status == "Failed")
+                {
+                    body["failureReason"] = new JsonObject { ["errorCode"] = "ActivityFailed", ["message"] = "Copy1 failed" };
+                }
+
+                return MockHttp.Respond(200, body);
+            }
+
+            if (path.EndsWith("/items", StringComparison.Ordinal))
+            {
+                return MockHttp.Respond(200, new JsonObject { ["value"] = new JsonArray(Item(A), Item(B)) });
+            }
+
+            return MockHttp.Respond(200, path.Contains("/items/", StringComparison.Ordinal) ? Item(id) : new JsonObject { ["displayName"] = "Dev" });
+        }
+
+        private JsonObject Item(string id) => new() { ["id"] = id, ["displayName"] = id == A ? "Load Sales" : "Load Stock", ["type"] = Type };
+    }
+
+    private static JsonObject Run(string name, string status, string start) =>
+        new() { ["activityName"] = name, ["status"] = status, ["activityRunStart"] = start };
+
+    private static int Run(
+        Fake fake,
+        ItemJobSpec? spec = null,
+        string? target = One,
+        string? filter = null,
+        bool silent = true,
+        bool dryRun = false,
+        bool noWait = false,
+        bool readOnly = false,
+        Func<FabricClient>? makeClient = null,
+        CancellationToken cancel = default) =>
+        ItemJobRunner.RunItemJobCommand(
+            spec ?? ItemJobSpecs.NotebookRun with { Kind = "pipeline", Noun = "pipeline", Label = "pipeline", JobType = "Pipeline" },
+            new ItemJobRequest
+            {
+                TargetValues = target is null ? null : [target],
+                NameFilter = filter,
+                Silent = silent,
+                DryRun = dryRun,
+                NoWait = noWait,
+                GetEnv = name => readOnly && name == ReadOnlyGuard.ReadOnlyEnv ? "1" : null,
+            },
+            makeClient ?? fake.Http.Fabric,
+            fake.Http.PowerBi,
+            cancel);
+
+    private static string Unwrapped(ConsoleScope scope) =>
+        string.Join(' ', scope.Err.Output.Split([' ', '\r', '\n', '│'], StringSplitOptions.RemoveEmptyEntries));
+
+    [Fact]
+    public void DryRunNeverStarts()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake();
+        Assert.Equal(ExitCodes.Ok, Run(fake, dryRun: true, readOnly: true));
+        Assert.Contains("[dry-run] would run pipeline Load Sales (aaaaaaa) in Dev (1111111)", scope.Out.Output, StringComparison.Ordinal);
+        Assert.Empty(fake.Started);
+    }
+
+    [Fact]
+    public void ReadOnlyAndMissingTargetsStopBeforeAnyRequest()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake();
+        Assert.Equal(ExitCodes.User, Run(fake, readOnly: true));
+        Assert.Equal(ExitCodes.User, Run(fake, target: null));
+        Assert.Equal(ExitCodes.User, Run(fake, filter: "x"));
+        Assert.Contains("Refusing pipeline run", Unwrapped(scope), StringComparison.Ordinal);
+        Assert.Contains("Provide --target / -t", Unwrapped(scope), StringComparison.Ordinal);
+        Assert.Empty(fake.Http.Requests);
+    }
+
+    [Fact]
+    public void WrongTypeAndWorkspaceOnlyTargets()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake { Type = "Notebook" };
+        Assert.Equal(ExitCodes.User, Run(fake));
+        Assert.Equal(ExitCodes.User, Run(fake, target: WS));
+        Assert.Contains("type is 'Notebook'; expected DataPipeline.", Unwrapped(scope), StringComparison.Ordinal);
+        Assert.Empty(fake.Started);
+    }
+
+    [Fact]
+    public void WaitsByDefault()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake();
+        fake.Statuses[A] = new(["InProgress", "Completed"]);
+        Assert.Equal(ExitCodes.Ok, Run(fake));
+        Assert.Contains("Waiting for each pipeline run to finish. Skip waiting with --no-wait / -w.", Unwrapped(scope), StringComparison.Ordinal);
+        Assert.Contains("run completed Load Sales (aaaaaaa) in Dev (1111111)", scope.Out.Output, StringComparison.Ordinal);
+        Assert.EndsWith($"/items/{A}/jobs/Pipeline/instances", Assert.Single(fake.Started), StringComparison.Ordinal);
+        Assert.Equal(2, fake.Polls.Count());
+    }
+
+    [Fact]
+    public void NoWaitPrintsTheJobId()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake();
+        Assert.Equal(ExitCodes.Ok, Run(fake, noWait: true));
+        Assert.Contains("run started Load Sales (aaaaaaa) in Dev (1111111) · job job-aaaa", scope.Out.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Skip waiting", scope.Err.Output, StringComparison.Ordinal);
+        Assert.Empty(fake.Polls);
+    }
+
+    [Fact]
+    public void FailuresDoNotStopTheRest()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake();
+        fake.Statuses[A] = new(["Failed"]);
+        Assert.Equal(ExitCodes.Api, Run(fake, target: All, filter: "load"));
+        Assert.Contains("run failed Load Sales (aaaaaaa) in Dev (1111111): Copy1 failed", Unwrapped(scope), StringComparison.Ordinal);
+        Assert.Contains("run completed Load Stock (bbbbbbb) in Dev (1111111)", scope.Out.Output, StringComparison.Ordinal);
+        Assert.Contains("2 of 2 · pipeline: running (Load Stock)…", scope.Err.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NetworkTroubleWhileWaitingIsNotCalledAFailedRun()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake
+        {
+            Intercept = r => r.Path.Contains($"{A}/jobs/instances/", StringComparison.Ordinal) ? throw new HttpRequestException("Connection reset.") : null,
+        };
+        Assert.Equal(ExitCodes.Api, Run(fake, target: All));
+        Assert.Contains(
+            "run status unknown Load Sales (aaaaaaa) in Dev (1111111): Connection reset. It may be running in the service · job job-aaaa",
+            Unwrapped(scope),
+            StringComparison.Ordinal);
+        Assert.Contains("run completed Load Stock", scope.Out.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RefusedConnectionOnStartIsAFailure()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake
+        {
+            Intercept = r => r.Method == HttpMethod.Post ? throw new HttpRequestException(HttpRequestError.ConnectionError, "Refused.") : null,
+        };
+        Assert.Equal(ExitCodes.Api, Run(fake));
+        Assert.Contains("run failed Load Sales (aaaaaaa) in Dev (1111111): Refused.", Unwrapped(scope), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void InterruptStopsWaitingAndNamesTheJob()
+    {
+        using var scope = new ConsoleScope();
+        using var cancel = new CancellationTokenSource();
+        var fake = new Fake();
+        fake.Statuses[A] = new(["InProgress"]);
+        fake.Intercept = r =>
+        {
+            if (r.Path.Contains("/jobs/instances/", StringComparison.Ordinal))
+            {
+                cancel.CancelAfter(TimeSpan.FromMilliseconds(50));
+            }
+
+            return null;
+        };
+
+        // A real client sleep: the interrupt must end the wait, not only the next request.
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        FabricClient RealSleep() => new(() => "tok", handler: fake.Http);
+        Assert.Equal(ExitCodes.User, Run(fake, target: All, cancel: cancel.Token, makeClient: RealSleep));
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(4), started.Elapsed.ToString());
+        Assert.Contains(
+            "Stopped waiting. The pipeline run continues in the service: Load Sales (aaaaaaa) · job job-aaaa", Unwrapped(scope), StringComparison.Ordinal);
+        Assert.Single(fake.Started);
+    }
+
+    [Fact]
+    public void InterruptDuringNoWaitStopsBeforeTheNextStart()
+    {
+        using var scope = new ConsoleScope();
+        using var cancel = new CancellationTokenSource();
+        var fake = new Fake();
+        fake.Intercept = r =>
+        {
+            if (r.Method == HttpMethod.Post)
+            {
+                cancel.Cancel();
+            }
+
+            return null;
+        };
+        Assert.Equal(ExitCodes.User, Run(fake, target: All, noWait: true, cancel: cancel.Token));
+        Assert.Contains("run started Load Sales", scope.Out.Output, StringComparison.Ordinal);
+        Assert.Single(fake.Started);
+    }
+
+    [Fact]
+    public void ConfirmNamesEveryTarget()
+    {
+        using var scope = new ConsoleScope("n\n");
+        var fake = new Fake();
+        Assert.Equal(ExitCodes.User, Run(fake, target: $"{One},{B}", silent: false));
+        Assert.Equal(
+            "About to run pipeline(s):\n  - pipeline Load Sales (aaaaaaa) in Dev (1111111)\n  - pipeline Load Stock (bbbbbbb) in Dev (1111111)\nAre you sure? [y/N]: ",
+            Echo.StripAnsi(scope.Out.Output).Replace("\r", string.Empty, StringComparison.Ordinal));
+        Assert.Empty(fake.Started);
+    }
+
+    [Fact]
+    public void PipelineProgressShowsInTheSpinnerAndNeverFailsTheRun()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake();
+        fake.Statuses[A] = new(["InProgress", "InProgress"]);
+        Assert.Equal(ExitCodes.Ok, Run(fake, ItemJobSpecs.PipelineRun));
+        Assert.Contains("pipeline: running (Load Sales) · 1/3 Wait1…", scope.Err.Output, StringComparison.Ordinal);
+        Assert.Single(fake.Http.Requests, r => r.Path.EndsWith("/getDefinition", StringComparison.Ordinal));
+        var query = fake.Http.Requests.First(r => r.Path.EndsWith("/queryactivityruns", StringComparison.Ordinal));
+        Assert.Contains("/pipelineruns/job-aaaa/", query.Path, StringComparison.Ordinal);
+        Assert.True(string.CompareOrdinal(query.Json.Str("lastUpdatedAfter"), query.Json.Str("lastUpdatedBefore")) < 0);
+
+        foreach (var broken in new[] { "/getDefinition", "/queryactivityruns" })
+        {
+            var failing = new Fake { Intercept = r => r.Path.EndsWith(broken, StringComparison.Ordinal) ? MockHttp.Respond(500) : null };
+            failing.Statuses[A] = new(["InProgress"]);
+            Assert.Equal(ExitCodes.Ok, Run(failing, ItemJobSpecs.PipelineRun));
+        }
+    }
+
+    [Fact]
+    public void SemanticModelRefreshUsesPowerBi()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake { Type = "SemanticModel" };
+        Assert.Equal(ExitCodes.Ok, Run(fake, ItemJobSpecs.SemanticModelRefresh));
+        Assert.Contains("refresh completed Load Sales (aaaaaaa) in Dev (1111111)", scope.Out.Output, StringComparison.Ordinal);
+        Assert.EndsWith($"/groups/{WS}/datasets/{A}/refreshes", Assert.Single(fake.Started), StringComparison.Ordinal);
+        Assert.Equal(ExitCodes.Ok, Run(fake, ItemJobSpecs.SemanticModelRefresh, noWait: true));
+        Assert.Contains("refresh started Load Sales (aaaaaaa) in Dev (1111111) · job rf-1", scope.Out.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DataflowRefreshAppliesSavedChanges()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake { Type = "Dataflow" };
+        Assert.Equal(ExitCodes.Ok, Run(fake, ItemJobSpecs.DataflowRefresh));
+        var start = fake.Http.Requests.Single(r => r.Path.EndsWith("/jobs/Refresh/instances", StringComparison.Ordinal));
+        Assert.Equal("ApplyChangesIfNeeded", start.Json.Obj("executionData").Str("executeOption"));
+    }
+
+    [Fact]
+    public void ProgressCountsTopLevelAndPrefersInProgress()
+    {
+        var names = PipelineProgress.TopLevelActivityNames(JsonNode.Parse(Content));
+        Assert.Equal(["Wait1", "ForEachTable", "Notify"], names);
+        Assert.Empty(PipelineProgress.TopLevelActivityNames(new JsonObject()));
+        Assert.Empty(PipelineProgress.TopLevelActivityNames(JsonNode.Parse("""{"properties": {"activities": "nope"}}""")));
+        Assert.Null(PipelineProgress.Describe(names, []));
+        Assert.Equal("2/3 CopyTable", PipelineProgress.Describe(names, [
+            Run("ForEachTable", "InProgress", "2"), Run("Wait1", "Succeeded", "1"),
+            Run("CopyTable", "InProgress", "3"), Run("CopyTable", "Succeeded", "4")]));
+        Assert.Equal("2/3 Notify", PipelineProgress.Describe(names, [Run("Notify", "Succeeded", "5"), Run("Wait1", "Succeeded", "1")]));
+        Assert.Equal("Copy1", PipelineProgress.Describe([], [Run("Copy1", "InProgress", "1")]));
+    }
+
+    [Fact]
+    public void ProgressWithoutAJobIdDoesNothing()
+    {
+        var fake = new Fake();
+        Assert.Null(PipelineProgress.For(fake.Http.Fabric(), new Target(WS, A), new ItemJobStart(WS, A, "Pipeline", null, null, 1))());
+        Assert.Empty(fake.Http.Requests);
+    }
+
+    [Theory]
+    [InlineData("notebook", "run")]
+    [InlineData("pipeline", "run")]
+    [InlineData("dataflow", "refresh")]
+    [InlineData("semantic-model", "refresh")]
+    public void HelpListsFlags(string group, string verb)
+    {
+        using var output = new StringWriter();
+        Assert.Equal(ExitCodes.Ok, CliApp.Invoke([group, verb, "--help"], output, output, _ => null));
+        var text = Echo.StripAnsi(output.ToString());
+        Assert.All(["--no-wait", "-w", "--target", "--manifest", "--filter", "--silent", "--dry-run"], flag => Assert.Contains(flag, text, StringComparison.Ordinal));
+        Assert.DoesNotContain("--origin", text, StringComparison.Ordinal);
+    }
+}

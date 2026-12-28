@@ -1,0 +1,48 @@
+{
+  "texts": [
+    {
+      "name": "tmdl",
+      "definition": {
+        "format": "TMDL",
+        "parts": [
+          {
+            "path": "definition.pbism",
+            "payload": "77u/eyJ2ZXJzaW9uIjogIjUuMCIsICIkc2NoZW1hIjogInMifQ==",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": "definition/tables/product.tmdl",
+            "payload": "dGFibGUgUHJvZHVjdA0KCWNvbHVtbiDDqQ==",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": "definition/model.tmdl",
+            "payload": "bW9kZWwgU2FsZXMK",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": "Definition/Upper.tmdl",
+            "payload": "dXBwZXI=",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": ".platform",
+            "payload": "eyJtZXRhZGF0YSI6IHsidHlwZSI6ICJTZW1hbnRpY01vZGVsIn0sICJjb25maWciOiB7fX0=",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": "diagramLayout.json",
+            "payload": "bm90IGpzb24N",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": "model.bim",
+            "payload": "eyJtb2RlbCI6IHsieiI6IDEsICJhIjogW3RydWUsIG51bGxdfX0=",
+            "payloadType": "InlineBase64"
+          }
+        ]
+      },
+      "text": "=== .platform ===\n{\"metadata\": {\"type\": \"SemanticModel\"}, \"config\": {}}\n=== Definition/Upper.tmdl ===\nupper\n=== definition.pbism ===\n{\n  \"$schema\": \"s\",\n  \"version\": \"5.0\"\n}\n=== definition/model.tmdl ===\nmodel Sales\n=== definition/tables/product.tmdl ===\ntable Product\n\tcolumn é\n=== diagramLayout.json ===\nnot json\n=== model.bim ===\n{\n  \"model\": {\n    \"a\": [\n      true,\n      null\n    ],\n    \"z\": 1\n  }\n}\n"
+    }
+  ]
+}

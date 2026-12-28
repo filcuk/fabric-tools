@@ -1,0 +1,56 @@
+{
+  "texts": [
+    {
+      "name": "basic",
+      "payloads": {
+        "queryMetadata.json": "eyJmb3JtYXRWZXJzaW9uIjogIjIwMjUwMiIsICJuYW1lIjogIlNhbGVzIiwgInF1ZXJ5R3JvdXBzIjogW10sICJxdWVyaWVzTWV0YWRhdGEiOiB7IlExIjogeyJxdWVyeUlkIjogIjEiLCAibG9hZEVuYWJsZWQiOiB0cnVlfX0sICJjb25uZWN0aW9ucyI6IFtdfQ==",
+        "mashup.pq": "c2VjdGlvbiBTZWN0aW9uMTsKc2hhcmVkIFExID0gMTsK"
+      },
+      "text": "=== mashup.pq ===\nsection Section1;\nshared Q1 = 1;\n=== queryMetadata.json ===\n{\n  \"connections\": [],\n  \"formatVersion\": \"202502\",\n  \"name\": \"Sales\",\n  \"queriesMetadata\": {\n    \"Q1\": {\n      \"loadEnabled\": true,\n      \"queryId\": \"1\"\n    }\n  },\n  \"queryGroups\": []\n}\n"
+    },
+    {
+      "name": "sorted json, bom, crlf, no trailing newline",
+      "payloads": {
+        "queryMetadata.json": "77u/eyJ6ZXRhIjogMS4wLCAiYWxwaGEiOiBbMSwgMi41LCAxZSsyMCwgLTAuMDAwMSwgdHJ1ZSwgbnVsbF0sICJCZXRhIjogeyJcdTAwZTkiOiAiXHUwMGZjblx1MDBlZmNvZGUgXHUyNzEzIiwgImEiOiB7InoiOiAxLCAiYiI6ICJcXHUyMDI4IHRhYlx0In19LCAiYmlnIjogMTIzNDU2Nzg5MDEyMzQ1Njc4OTAsICJfIjogIiJ9",
+        "mashup.pq": "c2VjdGlvbiBTZWN0aW9uMTsNCnNoYXJlZCBRMSA9IDE7DXNoYXJlZCBRMiA9IDI7",
+        ".platform": "eyJtZXRhZGF0YSI6IHsidHlwZSI6ICJEYXRhZmxvdyJ9LCAiY29uZmlnIjogeyJsb2dpY2FsSWQiOiAieCJ9fQ==",
+        "Transform.mdf": "eyJiIjogMiwgImEiOiAxfQ==",
+        "Bad.mdf": "e25vdCBqc29u",
+        "Upper.JSON": "WzMsIHsieSI6IDEsICJ4IjogMn1d"
+      },
+      "text": "=== .platform ===\n{\n  \"config\": {\n    \"logicalId\": \"x\"\n  },\n  \"metadata\": {\n    \"type\": \"Dataflow\"\n  }\n}\n=== Bad.mdf ===\n{not json\n=== Transform.mdf ===\n{\n  \"a\": 1,\n  \"b\": 2\n}\n=== Upper.JSON ===\n[\n  3,\n  {\n    \"x\": 2,\n    \"y\": 1\n  }\n]\n=== mashup.pq ===\nsection Section1;\nshared Q1 = 1;\nshared Q2 = 2;\n=== queryMetadata.json ===\n{\n  \"Beta\": {\n    \"a\": {\n      \"b\": \"\\\\u2028 tab\\t\",\n      \"z\": 1\n    },\n    \"é\": \"ünïcode ✓\"\n  },\n  \"_\": \"\",\n  \"alpha\": [\n    1,\n    2.5,\n    1e+20,\n    -0.0001,\n    true,\n    null\n  ],\n  \"big\": 12345678901234567890,\n  \"zeta\": 1.0\n}\n"
+    },
+    {
+      "name": "empty parts",
+      "payloads": {
+        "queryMetadata.json": "e30=",
+        "mashup.pq": "",
+        "a.json": "ICA="
+      },
+      "text": "=== a.json ===\n  \n=== mashup.pq ===\n\n=== queryMetadata.json ===\n{}\n"
+    }
+  ],
+  "diffs": [
+    {
+      "name": "change",
+      "left": "=== mashup.pq ===\nsection Section1;\nshared Q1 = 1;\n=== queryMetadata.json ===\n{\n  \"connections\": [],\n  \"formatVersion\": \"202502\",\n  \"name\": \"Sales\",\n  \"queriesMetadata\": {\n    \"Q1\": {\n      \"loadEnabled\": true,\n      \"queryId\": \"1\"\n    }\n  },\n  \"queryGroups\": []\n}\n",
+      "right": "=== mashup.pq ===\nsection Section1;\nshared Q1 = 2;\nshared Q3 = 3;\n=== queryMetadata.json ===\n{\n  \"connections\": [],\n  \"formatVersion\": \"202502\",\n  \"name\": \"Sales\",\n  \"queriesMetadata\": {\n    \"Q1\": {\n      \"loadEnabled\": true,\n      \"queryId\": \"1\"\n    }\n  },\n  \"queryGroups\": []\n}\n",
+      "identical": false,
+      "diff": "--- remote:ws:item\n+++ local:C:\\x\\Sales.Dataflow\n@@ -1,6 +1,7 @@\n === mashup.pq ===\n section Section1;\n-shared Q1 = 1;\n+shared Q1 = 2;\n+shared Q3 = 3;\n === queryMetadata.json ===\n {\n   \"connections\": [],\n"
+    },
+    {
+      "name": "identical",
+      "left": "=== mashup.pq ===\nsection Section1;\nshared Q1 = 1;\n=== queryMetadata.json ===\n{\n  \"connections\": [],\n  \"formatVersion\": \"202502\",\n  \"name\": \"Sales\",\n  \"queriesMetadata\": {\n    \"Q1\": {\n      \"loadEnabled\": true,\n      \"queryId\": \"1\"\n    }\n  },\n  \"queryGroups\": []\n}\n",
+      "right": "=== mashup.pq ===\nsection Section1;\nshared Q1 = 1;\n=== queryMetadata.json ===\n{\n  \"connections\": [],\n  \"formatVersion\": \"202502\",\n  \"name\": \"Sales\",\n  \"queriesMetadata\": {\n    \"Q1\": {\n      \"loadEnabled\": true,\n      \"queryId\": \"1\"\n    }\n  },\n  \"queryGroups\": []\n}\n",
+      "identical": true,
+      "diff": ""
+    },
+    {
+      "name": "other set",
+      "left": "=== mashup.pq ===\nsection Section1;\nshared Q1 = 1;\n=== queryMetadata.json ===\n{\n  \"connections\": [],\n  \"formatVersion\": \"202502\",\n  \"name\": \"Sales\",\n  \"queriesMetadata\": {\n    \"Q1\": {\n      \"loadEnabled\": true,\n      \"queryId\": \"1\"\n    }\n  },\n  \"queryGroups\": []\n}\n",
+      "right": "=== .platform ===\n{\n  \"config\": {\n    \"logicalId\": \"x\"\n  },\n  \"metadata\": {\n    \"type\": \"Dataflow\"\n  }\n}\n=== Bad.mdf ===\n{not json\n=== Transform.mdf ===\n{\n  \"a\": 1,\n  \"b\": 2\n}\n=== Upper.JSON ===\n[\n  3,\n  {\n    \"x\": 2,\n    \"y\": 1\n  }\n]\n=== mashup.pq ===\nsection Section1;\nshared Q1 = 1;\nshared Q2 = 2;\n=== queryMetadata.json ===\n{\n  \"Beta\": {\n    \"a\": {\n      \"b\": \"\\\\u2028 tab\\t\",\n      \"z\": 1\n    },\n    \"é\": \"ünïcode ✓\"\n  },\n  \"_\": \"\",\n  \"alpha\": [\n    1,\n    2.5,\n    1e+20,\n    -0.0001,\n    true,\n    null\n  ],\n  \"big\": 12345678901234567890,\n  \"zeta\": 1.0\n}\n",
+      "identical": false,
+      "diff": "--- remote:ws:item\n+++ local:C:\\x\\Sales.Dataflow\n@@ -1,16 +1,49 @@\n+=== .platform ===\n+{\n+  \"config\": {\n+    \"logicalId\": \"x\"\n+  },\n+  \"metadata\": {\n+    \"type\": \"Dataflow\"\n+  }\n+}\n+=== Bad.mdf ===\n+{not json\n+=== Transform.mdf ===\n+{\n+  \"a\": 1,\n+  \"b\": 2\n+}\n+=== Upper.JSON ===\n+[\n+  3,\n+  {\n+    \"x\": 2,\n+    \"y\": 1\n+  }\n+]\n === mashup.pq ===\n section Section1;\n shared Q1 = 1;\n+shared Q2 = 2;\n === queryMetadata.json ===\n {\n-  \"connections\": [],\n-  \"formatVersion\": \"202502\",\n-  \"name\": \"Sales\",\n-  \"queriesMetadata\": {\n-    \"Q1\": {\n-      \"loadEnabled\": true,\n-      \"queryId\": \"1\"\n-    }\n+  \"Beta\": {\n+    \"a\": {\n+      \"b\": \"\\\\u2028 tab\\t\",\n+      \"z\": 1\n+    },\n+    \"é\": \"ünïcode ✓\"\n   },\n-  \"queryGroups\": []\n+  \"_\": \"\",\n+  \"alpha\": [\n+    1,\n+    2.5,\n+    1e+20,\n+    -0.0001,\n+    true,\n+    null\n+  ],\n+  \"big\": 12345678901234567890,\n+  \"zeta\": 1.0\n }\n"
+    }
+  ]
+}

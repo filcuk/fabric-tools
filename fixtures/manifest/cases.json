@@ -1,0 +1,115 @@
+{
+  "inspectLine": "pack.ftdep  kind=pack[notebook,pipeline,report]  schemaVersion=3  entries=4 remap",
+  "errors": [
+    {
+      "name": "not object",
+      "json": "[]",
+      "error": "manifest root must be a JSON object: {path}"
+    },
+    {
+      "name": "missing schema",
+      "json": "{\"kind\": \"pack\", \"entries\": []}",
+      "error": "manifest missing schemaVersion (required: v3)"
+    },
+    {
+      "name": "float schema",
+      "json": "{\"schemaVersion\": 3.0, \"kind\": \"pack\"}",
+      "error": "invalid schemaVersion in {path}"
+    },
+    {
+      "name": "string schema",
+      "json": "{\"schemaVersion\": \"3\", \"kind\": \"pack\"}",
+      "error": "invalid schemaVersion in {path}"
+    },
+    {
+      "name": "bool schema",
+      "json": "{\"schemaVersion\": true, \"kind\": \"pack\"}",
+      "error": "This schema version is no longer supported (provided: vTrue, minimum: v3)"
+    },
+    {
+      "name": "v1",
+      "json": "{\"schemaVersion\": 1, \"kind\": \"notebook\", \"entries\": []}",
+      "error": "This schema version is no longer supported (provided: v1, minimum: v3)"
+    },
+    {
+      "name": "missing kind",
+      "json": "{\"schemaVersion\": 3, \"entries\": []}",
+      "error": "manifest missing kind: {path}"
+    },
+    {
+      "name": "wrong kind",
+      "json": "{\"schemaVersion\": 3, \"kind\": \"notebook\", \"entries\": []}",
+      "error": "manifest kind must be 'pack' in {path} (got 'notebook'); rewrite as a v3 pack"
+    },
+    {
+      "name": "empty entries",
+      "json": "{\"schemaVersion\": 3, \"kind\": \"pack\", \"entries\": []}",
+      "error": "manifest must contain a non-empty entries array: {path}"
+    },
+    {
+      "name": "bad remap",
+      "json": "{\"schemaVersion\": 3, \"kind\": \"pack\", \"remap\": 1, \"entries\": [{}]}",
+      "error": "remap must be a string or omitted in {path}"
+    },
+    {
+      "name": "entry not object",
+      "json": "{\"schemaVersion\": 3, \"kind\": \"pack\", \"entries\": [1]}",
+      "error": "entries[0] must be an object in {path}"
+    },
+    {
+      "name": "entry no kind",
+      "json": "{\"schemaVersion\": 3, \"kind\": \"pack\", \"entries\": [{}]}",
+      "error": "entries[0].kind is required in {path}"
+    },
+    {
+      "name": "entry bad kind",
+      "json": "{\"schemaVersion\": 3, \"kind\": \"pack\", \"entries\": [{\"kind\": \"lakehouse\"}]}",
+      "error": "entries[0].kind 'lakehouse' is not a supported item kind in {path}"
+    },
+    {
+      "name": "entry no ws",
+      "json": "{\"schemaVersion\": 3, \"kind\": \"pack\", \"entries\": [{\"kind\": \"notebook\"}]}",
+      "error": "entries[0].workspaceId is required in {path}"
+    },
+    {
+      "name": "entry wildcard item",
+      "json": "{\"schemaVersion\": 3, \"kind\": \"pack\", \"entries\": [{\"kind\": \"notebook\", \"workspaceId\": \"w\", \"itemId\": \"*\", \"file\": \"a\"}]}",
+      "error": "entries[0].itemId must be a concrete GUID (workspace:* is not allowed in manifests) in {path}"
+    },
+    {
+      "name": "entry item number",
+      "json": "{\"schemaVersion\": 3, \"kind\": \"pack\", \"entries\": [{\"kind\": \"notebook\", \"workspaceId\": \"w\", \"itemId\": 5, \"file\": \"a\"}]}",
+      "error": "entries[0].itemId must be a string or null in {path}"
+    },
+    {
+      "name": "entry file and origin",
+      "json": "{\"schemaVersion\": 3, \"kind\": \"pack\", \"entries\": [{\"kind\": \"notebook\", \"workspaceId\": \"w\", \"file\": \"a\", \"originWorkspaceId\": \"o\"}]}",
+      "error": "entries[0] must use either file or origin, not both in {path}"
+    },
+    {
+      "name": "entry no source",
+      "json": "{\"schemaVersion\": 3, \"kind\": \"pack\", \"entries\": [{\"kind\": \"notebook\", \"workspaceId\": \"w\", \"file\": \"  \"}]}",
+      "error": "entries[0] requires file or originWorkspaceId+originItemId in {path}"
+    },
+    {
+      "name": "entry wildcard origin",
+      "json": "{\"schemaVersion\": 3, \"kind\": \"pack\", \"entries\": [{\"kind\": \"notebook\", \"workspaceId\": \"w\", \"originWorkspaceId\": \"o\", \"originItemId\": \"*\"}]}",
+      "error": "entries[0].originItemId must be a concrete GUID (workspace:* is not allowed in manifests) in {path}"
+    },
+    {
+      "name": "entry display number",
+      "json": "{\"schemaVersion\": 3, \"kind\": \"pack\", \"entries\": [{\"kind\": \"notebook\", \"workspaceId\": \"w\", \"file\": \"a\", \"displayName\": 1}]}",
+      "error": "entries[0].displayName must be a string or omitted in {path}"
+    },
+    {
+      "name": "entry sm number",
+      "json": "{\"schemaVersion\": 3, \"kind\": \"pack\", \"entries\": [{\"kind\": \"report\", \"workspaceId\": \"w\", \"file\": \"a\", \"semanticModelId\": 1}]}",
+      "error": "entries[0].semanticModelId must be a string or null in {path}"
+    },
+    {
+      "name": "entry remap number",
+      "json": "{\"schemaVersion\": 3, \"kind\": \"pack\", \"entries\": [{\"kind\": \"notebook\", \"workspaceId\": \"w\", \"file\": \"a\", \"remap\": []}]}",
+      "error": "entries[0].remap must be a string or omitted in {path}"
+    }
+  ]
+}

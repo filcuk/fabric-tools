@@ -1,0 +1,22 @@
+{
+  "texts": [
+    {
+      "name": "definition",
+      "definition": {
+        "parts": [
+          {
+            "path": "definition.json",
+            "payload": "77u/eyJlbGVtZW50cyI6IFt7InoiOiAxLCAiYSI6IHsiw6kiOiBbdHJ1ZSwgbnVsbF19fV0sICIkc2NoZW1hIjogImh0dHBzOi8veC8xLjAuMC9zY2hlbWEuanNvbiJ9",
+            "payloadType": "InlineBase64"
+          },
+          {
+            "path": ".platform",
+            "payload": "eyJjb25maWciOiB7ImxvZ2ljYWxJZCI6ICJ4In19",
+            "payloadType": "InlineBase64"
+          }
+        ]
+      },
+      "text": "{\n  \"$schema\": \"https://x/1.0.0/schema.json\",\n  \"elements\": [\n    {\n      \"a\": {\n        \"é\": [\n          true,\n          null\n        ]\n      },\n      \"z\": 1\n    }\n  ]\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "texts": [
+    {
+      "name": "mixed parts",
+      "parts": [
+        {
+          "path": ".platform",
+          "payload": "eyJjb25maWciOiB7ImxvZ2ljYWxJZCI6ICJ4In19",
+          "payloadType": "InlineBase64"
+        },
+        {
+          "path": "Setting/Sparkcompute.yml",
+          "payload": "cnVudGltZTogMS4zDQpkcml2ZXJDb3JlczogNA==",
+          "payloadType": "InlineBase64"
+        },
+        {
+          "path": "Libraries/PublicLibraries/environment.yml",
+          "payload": "77u/ZGVwczoKCgo=",
+          "payloadType": "InlineBase64"
+        },
+        {
+          "path": "Libraries/CustomLibraries/a.whl",
+          "payload": "AAECAwQFBgcICQ==",
+          "payloadType": "InlineBase64"
+        },
+        {
+          "path": "Libraries/CustomLibraries/Z.json",
+          "payload": "eyJiIjogWzEsIDJdLCAiYSI6ICLDqSJ9",
+          "payloadType": "InlineBase64"
+        },
+        {
+          "path": "libraries/lower.py",
+          "payload": "cHJpbnQoMSkK",
+          "payloadType": "InlineBase64"
+        },
+        {
+          "path": "Libraries/bad.yml",
+          "payload": "//4=",
+          "payloadType": "InlineBase64"
+        },
+        {
+          "path": "Libraries/empty.json",
+          "payload": "",
+          "payloadType": "InlineBase64"
+        }
+      ],
+      "text": "--- Libraries/bad.yml\n<binary 2 bytes>\n--- Libraries/CustomLibraries/a.whl\n<binary 10 bytes>\n--- Libraries/CustomLibraries/Z.json\n{\n  \"a\": \"é\",\n  \"b\": [\n    1,\n    2\n  ]\n}\n--- Libraries/empty.json\n\n--- libraries/lower.py\nprint(1)\n--- Libraries/PublicLibraries/environment.yml\ndeps:\n--- Setting/Sparkcompute.yml\nruntime: 1.3\ndriverCores: 4\n"
+    }
+  ]
+}

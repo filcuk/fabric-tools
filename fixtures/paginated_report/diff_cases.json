@@ -1,0 +1,106 @@
+{
+  "cases": [
+    {
+      "name": "bom_crlf",
+      "rdl": "77u/PD94bWwgdmVyc2lvbj0nMS4wJz8+DQo8UmVwb3J0IHhtbG5zPSJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL3NxbHNlcnZlci9yZXBvcnRpbmcvMjAxNi8wMS9yZXBvcnRkZWZpbml0aW9uIi8+DQo=",
+      "text": "<?xml version='1.0'?>\n<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition\"/>\n",
+      "error": null
+    },
+    {
+      "name": "lone_cr_no_trailing_newline",
+      "rdl": "PFJlcG9ydD4NPFdpZHRoPsOpPC9XaWR0aD48L1JlcG9ydD4=",
+      "text": "<Report>\n<Width>é</Width></Report>\n",
+      "error": null
+    },
+    {
+      "name": "prefixed_root",
+      "rdl": "PHI6UmVwb3J0IHhtbG5zOnI9InVybjp4Ij48cjpCb2R5Lz48L3I6UmVwb3J0Pg==",
+      "text": "<r:Report xmlns:r=\"urn:x\"><r:Body/></r:Report>\n",
+      "error": null
+    },
+    {
+      "name": "other_encoding_declared",
+      "rdl": "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTE2Ij8+PFJlcG9ydC8+",
+      "text": "<?xml version=\"1.0\" encoding=\"utf-16\"?><Report/>\n",
+      "error": null
+    },
+    {
+      "name": "internal_dtd",
+      "rdl": "PCFET0NUWVBFIFJlcG9ydCBbPCFFTlRJVFkgYSAiYiI+XT48UmVwb3J0PiZhOzwvUmVwb3J0Pg==",
+      "text": "<!DOCTYPE Report [<!ENTITY a \"b\">]><Report>&a;</Report>\n",
+      "error": null
+    },
+    {
+      "name": "empty",
+      "rdl": "",
+      "text": null,
+      "error": "rdl: empty rdl content"
+    },
+    {
+      "name": "whitespace",
+      "rdl": "IAkNCgsM",
+      "text": null,
+      "error": "rdl: empty rdl content"
+    },
+    {
+      "name": "bom_only",
+      "rdl": "77u/",
+      "text": null,
+      "error": "rdl: invalid XML: "
+    },
+    {
+      "name": "wrong_root",
+      "rdl": "PHg6T3RoZXIgeG1sbnM6eD0idXJuOngiLz4=",
+      "text": null,
+      "error": "rdl: expected root element 'Report', got 'Other'"
+    },
+    {
+      "name": "wrong_case_root",
+      "rdl": "PHJlcG9ydC8+",
+      "text": null,
+      "error": "rdl: expected root element 'Report', got 'report'"
+    },
+    {
+      "name": "not_xml",
+      "rdl": "bm9wZQ==",
+      "text": null,
+      "error": "rdl: invalid XML: "
+    },
+    {
+      "name": "mismatched_tag",
+      "rdl": "PFJlcG9ydD48L1JlcG9yPg==",
+      "text": null,
+      "error": "rdl: invalid XML: "
+    },
+    {
+      "name": "trailing_junk",
+      "rdl": "PFJlcG9ydC8+eA==",
+      "text": null,
+      "error": "rdl: invalid XML: "
+    },
+    {
+      "name": "unbound_prefix",
+      "rdl": "PHg6UmVwb3J0Lz4=",
+      "text": null,
+      "error": "rdl: invalid XML: "
+    },
+    {
+      "name": "undefined_entity",
+      "rdl": "PFJlcG9ydD4mZm9vOzwvUmVwb3J0Pg==",
+      "text": null,
+      "error": "rdl: invalid XML: "
+    },
+    {
+      "name": "late_declaration",
+      "rdl": "IDw/eG1sIHZlcnNpb249IjEuMCI/PjxSZXBvcnQvPg==",
+      "text": null,
+      "error": "rdl: invalid XML: "
+    },
+    {
+      "name": "invalid_utf8",
+      "rdl": "PFJlcG9ydD7/PC9SZXBvcnQ+",
+      "text": null,
+      "error": "rdl: not valid UTF-8: "
+    }
+  ]
+}
