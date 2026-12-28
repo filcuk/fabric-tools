@@ -20,6 +20,7 @@ public sealed class SetupTests : IDisposable
     private readonly SetupPaths _paths;
     private readonly List<(string Script, IReadOnlyList<string> Args)> _helpers = [];
     private string? _env;
+    private string? _running;
 
     public SetupTests() => _paths = new SetupPaths(_tmp.Combine("fabric-tools"));
 
@@ -88,7 +89,7 @@ public sealed class SetupTests : IDisposable
     {
         SetupCommand.Context = new SetupContext
         {
-            MakeInstaller = () => NewInstaller(),
+            MakeInstaller = () => NewInstaller(_running),
             Http = http,
             Cache = new UpdateCache(_tmp.Combine("check.json")),
             GetEnv = name => name == _env ? "1" : null,
@@ -182,6 +183,49 @@ public sealed class SetupTests : IDisposable
             + "Run: fabric-tools setup update\nhttps://example/release",
             notice);
         Assert.Null(BackgroundUpdateCheck.Notice(Result("0.2.0"), "0.2.0"));
+        Assert.Contains(
+            "\nRun: winget upgrade filcuk.fabric-tools\n", BackgroundUpdateCheck.Notice(Result("0.3.0"), "0.2.0", winget: true), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\filcuk.fabric-tools_Microsoft.Winget.Source_8wekyb3d8bbwe\fabric-tools.exe", true)]
+    [InlineData(@"C:\Program Files\WinGet\Packages\filcuk.fabric-tools_Microsoft.Winget.Source_8wekyb3d8bbwe\fabric-tools.exe", true)]
+    [InlineData("c:/users/me/appdata/local/microsoft/winget/packages/FILCUK.FABRIC-TOOLS_src/fabric-tools.exe", true)]
+    [InlineData(@"C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\other.fabric-tools_src\fabric-tools.exe", false)]
+    [InlineData(@"C:\Users\me\AppData\Local\fabric-tools\app\fabric-tools.exe", false)]
+    [InlineData(null, false)]
+    public void WingetPathsAreRecognised(string? exe, bool expected) => Assert.Equal(expected, WingetInstall.IsWingetPath(exe));
+
+    private string WingetExe() =>
+        _tmp.Write(@"WinGet\Packages\filcuk.fabric-tools_Microsoft.Winget.Source_8wekyb3d8bbwe\fabric-tools.exe", "winget exe");
+
+    [Theory]
+    [InlineData("install", "winget upgrade filcuk.fabric-tools")]
+    [InlineData("uninstall", "winget uninstall filcuk.fabric-tools")]
+    [InlineData("update", "winget upgrade filcuk.fabric-tools")]
+    public void WingetInstallRefusesSetupChanges(string action, string hint)
+    {
+        _running = WingetExe();
+        var http = GitHub(Release("v99.0.0"));
+        var (code, text) = Invoke(http, "y\n", "setup", action);
+        Assert.Equal(ExitCodes.User, code);
+        var flat = string.Join(' ', text.Split(['│', ' ', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("installed by winget", flat, StringComparison.Ordinal);
+        Assert.Contains(hint, flat, StringComparison.Ordinal);
+        Assert.Empty(http.Requests);
+        Assert.Empty(_helpers);
+        Assert.False(Directory.Exists(_paths.Root));
+    }
+
+    [Fact]
+    public void WingetInstallStillChecksAndShowsStatus()
+    {
+        _running = WingetExe();
+        Assert.Equal(ExitCodes.User, Invoke(GitHub(Release("v99.0.0")), null, "setup", "update", "--check").Code);
+        var status = Invoke(GitHub(Release("v0.1.0")), null, "setup", "status");
+        Assert.Equal(ExitCodes.Ok, status.Code);
+        Assert.Contains("Status  installed (winget)", status.Text, StringComparison.Ordinal);
+        Assert.Contains($"Install  {Path.GetDirectoryName(_running)}", status.Text, StringComparison.Ordinal);
     }
 
     private BackgroundUpdateCheck Background(Func<UpdateCheckResult> check, string current = "0.2.0") =>

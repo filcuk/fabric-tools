@@ -370,11 +370,13 @@ public sealed class BackgroundUpdateCheck(
     Func<UpdateCheckResult>? check = null,
     string? current = null,
     DateOnly? today = null,
-    Func<string, string?>? getEnv = null)
+    Func<string, string?>? getEnv = null,
+    bool? winget = null)
 {
     private readonly UpdateCache _cache = cache ?? UpdateCache.Default(getEnv);
     private readonly string _current = current ?? AppVersion.Current;
     private readonly DateOnly _today = today ?? DateOnly.FromDateTime(DateTime.Today);
+    private readonly bool _winget = winget ?? WingetInstall.IsWingetPath(Installer.SingleFileExe());
     private UpdateCheckResult? _cached;
     private Task<UpdateCheckResult?>? _running;
 
@@ -420,13 +422,13 @@ public sealed class BackgroundUpdateCheck(
 
         _running = null;
         _cached = null;
-        return result is null ? null : Notice(result, _current);
+        return result is null ? null : Notice(result, _current, _winget);
     }
 
     /// <summary>
     /// Compares again with the running version: a cached result may predate an update done earlier the same day.
     /// </summary>
-    internal static string? Notice(UpdateCheckResult result, string current)
+    internal static string? Notice(UpdateCheckResult result, string current, bool winget = false)
     {
         if (ReleaseVersion.TryParse(result.Latest) is not { } latest
             || ReleaseVersion.TryParse(current) is not { } running
@@ -439,7 +441,7 @@ public sealed class BackgroundUpdateCheck(
         [
             $"Update available: {result.Latest} (you have {current}).",
             result.Prerelease ? "Pre-release may include breaking CLI changes — review release notes." : null,
-            "Run: fabric-tools setup update",
+            winget ? "Run: " + WingetInstall.Upgrade : "Run: fabric-tools setup update",
             result.ReleaseUrl,
         ];
         return string.Join('\n', lines.OfType<string>());

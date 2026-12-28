@@ -54,7 +54,9 @@ public sealed record InstallResult(string Launcher, string Directory, bool PathC
 /// <summary><paramref name="Scheduled"/>: folders removed once this process has exited. <paramref name="Failed"/>: still in use elsewhere.</summary>
 public sealed record UninstallResult(bool PathChanged, IReadOnlyList<string> Deleted, IReadOnlyList<string> Scheduled, IReadOnlyList<string> Failed);
 
-public sealed record SetupStatus(InstallState State, string Version, string InstallDirectory, bool OnUserPath, string? Which, bool CachePresent);
+/// <summary><c>Winget</c>: the running exe was installed by winget; <c>InstallDirectory</c> is then its winget folder.</summary>
+public sealed record SetupStatus(
+    InstallState State, string Version, string InstallDirectory, bool OnUserPath, string? Which, bool CachePresent, bool Winget = false);
 
 /// <summary>
 /// Per-user install (mirrors <c>path_setup.py</c>). The .NET build is one file, so installing means copying the running exe;
@@ -73,8 +75,11 @@ public sealed class Installer(
 
     public SetupPaths Paths { get; } = paths;
 
+    /// <summary>The running exe was installed by winget, which then owns updates and removal.</summary>
+    public bool ManagedByWinget => WingetInstall.IsWingetPath(_runningExe);
+
     /// <summary>Path of the published single-file exe, or null for a development build.</summary>
-    private static string? SingleFileExe()
+    internal static string? SingleFileExe()
     {
 #pragma warning disable IL3000 // An empty location is how a single-file build is recognised.
         return string.IsNullOrEmpty(typeof(Installer).Assembly.Location) ? Environment.ProcessPath : null;
@@ -217,6 +222,13 @@ public sealed class Installer(
 
     public SetupStatus Status()
     {
+        if (ManagedByWinget)
+        {
+            var which = Which();
+            return new SetupStatus(
+                InstallState.Installed, AppVersion.Current, Path.GetDirectoryName(_runningExe)!, which is not null, which, ExtractCache().Count > 0, Winget: true);
+        }
+
         var hasExe = File.Exists(Paths.Exe);
         var state = hasExe || File.Exists(Paths.Cmd) ? InstallState.Installed
             : FileTree.Children(Paths.App).Count > 0 ? InstallState.Incomplete
