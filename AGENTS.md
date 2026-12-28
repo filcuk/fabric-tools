@@ -52,6 +52,7 @@ It replaced a Python CLI (last release 0.7.0). Names starting with `Py` and some
 - `dotnet/spikes/XmlaSpike/` — TOM single-file proof of concept (not in the solution)
 - `fixtures/` — golden data asserted by `GoldenFixtureTests` and others; edit by hand after an intended behaviour change
 - `scripts/build_exe.ps1` — single-file publish → `dist/fabric-tools.exe` and `dist/fabric-tools.zip`
+- `scripts/cli_map/` — `cli_map.cs` fills the `cli_map.html` template from `CliApp.Build()` → `dist/cli-map.html` + `dist/cli-map.json` (flag inventory); published to GitHub Pages from main (`.github/workflows/pages.yml`)
 
 ## Conventions
 
@@ -64,7 +65,7 @@ It replaced a Python CLI (last release 0.7.0). Names starting with `Py` and some
 - Tests: HTTP through `MockHttp`, console through `ConsoleScope`, files in `TempDir`, environment through the `getEnv` delegate. Setup tests must inject `IUserPathStore` and `SetupPaths`, never the real PATH or `%LOCALAPPDATA%`
 - Do not commit secrets, `.env`, or built `dist/` artifacts
 - Plan execution: complete one plan step, stop for user review/commit, wait for `continue`
-- **Short-alias matching:** a short option letter must match its long option; never reuse a short letter for a different long name; no hidden rename aliases. Before adding/changing flags, update and check [FLAGS.md](FLAGS.md). Breaking migrations go in [BREAKING.md](BREAKING.md).
+- **Short-alias matching:** a short option letter must match its long option; never reuse a short letter for a different long name; no hidden rename aliases. Follow [FLAGS.md](FLAGS.md); before adding/changing flags, regenerate the CLI map (`dotnet run scripts/cli_map/cli_map.cs`) and check its Short letters view or `dist/cli-map.json`. Intended shared letters go in FLAGS.md and the map's `ALLOWED_SHARED`. Breaking migrations go in [BREAKING.md](BREAKING.md).
 
 ## Add a kind checklist
 
@@ -77,7 +78,7 @@ When adding a new syncable Fabric / Power BI artifact kind, wire it end-to-end i
 5. **Pack** — add the kind to `ManifestKinds` and `KindRunners`; update `Manifest.KindRank` when deploy order matters.
 6. **CLI** — thin `Commands/<Kind>Command.cs` in the CLI project using `SyncOptions` factories; register it in `CliApp.cs`.
 7. **Interactive** — tool choice + mode branches in `Interactive/Wizard.cs`.
-8. **Docs + tests** — update [FLAGS.md](FLAGS.md) for any new short/long options; document the kind in [README.md](README.md) and this file; add tests (help, dry-run, ops/compare).
+8. **Docs + tests** — check new short/long options against [FLAGS.md](FLAGS.md) and the CLI map; document the kind in [README.md](README.md) and this file; add tests (help, dry-run, ops/compare).
 
 ## CLI contract
 

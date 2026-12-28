@@ -6,7 +6,7 @@ namespace FabricTools.Cli.Commands;
 
 /// <summary>
 /// Shared help strings and option factories for sync commands (mirrors <c>cli/options.py</c>). Keep short/long pairs
-/// aligned with FLAGS.md; kind-specific flags (<c>--cells</c>, <c>--publish</c>, …) stay in the command classes.
+/// following FLAGS.md; kind-specific flags (<c>--cells</c>, <c>--publish</c>, …) stay in the command classes.
 /// </summary>
 internal static class SyncOptions
 {

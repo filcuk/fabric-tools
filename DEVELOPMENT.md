@@ -40,15 +40,21 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_exe.ps1
 ## CLI map
 
 ```powershell
-dotnet run scripts/cli_map/cli_map.cs    # → dist/cli-map.html (optional output path as first argument)
+dotnet run scripts/cli_map/cli_map.cs    # → dist/cli-map.html + dist/cli-map.json (optional HTML path as first argument)
 ```
 
 - Reads the live command tree from `CliApp.Build()`, so it always matches the code; open the HTML in a browser
-- Explorer: command tree, option table, live command preview (toggle short/long flags) and examples; deep link with `#notebook/deploy`
-- Hierarchy: collapsible left-to-right tree of commands down to their options (`#@hier`)
-- Flag matrix: every runnable command × every option; Short letters: letter clashes, missing shorts, free letters
+- Version shown is `git describe --tags --always --dirty` (falls back to the app version without git); generated time is UTC
+- Start (default): quick start and "I'm trying to…" tasks that open their command in the Explorer, options filled in; tasks are the `TASKS` list in the template
+- Explorer: command tree (expand / collapse all), option table, live command preview (toggle short/long flags) and examples; deep link with `#notebook/deploy`, root with `#@explore`
+- Hierarchy: collapsible left-to-right tree of commands down to their options, pinned toolbar, minimap when it overflows (`#@hier`)
+- Flag matrix: every runnable command × every option, column/row hover; Short letters: letter clashes, missing shorts, free letters
 - `inconsistencies` toggle (`#…!issues`): highlights and filters to short-letter clashes, missing shorts, shorts not matching the initial, and options most same-verb commands have
+- `cli-map.json` (same data, next to the HTML) is the flag inventory; [FLAGS.md](FLAGS.md) keeps only the rules
+- Intended shared short letters (`ALLOWED_SHARED` in the template, mirrored in FLAGS.md) are listed under Short letters instead of reported as clashes
 - Examples are curated in `scripts/cli_map/cli_map.html`; ones naming an option a command lacks are dropped, other commands get auto examples
+- Published to <https://filcuk.github.io/fabric-tools/> by `.github/workflows/pages.yml` on every push to `main` that touches `dotnet/**` or `scripts/cli_map/**` (or by hand: Actions → pages → Run workflow). Built on Windows (the CLI targets `net10.0-windows`) with full history so `git describe` sees the tags
+- One-time setup: repo **Settings → Pages → Source: GitHub Actions**
 
 ## Release
 
