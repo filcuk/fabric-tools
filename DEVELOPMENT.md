@@ -37,6 +37,17 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_exe.ps1
 - Unsigned binaries may trigger SmartScreen warnings
 - Do not commit `dist/`
 
+## CLI map
+
+```powershell
+dotnet run scripts/cli_map/cli_map.cs    # → dist/cli-map.html (optional output path as first argument)
+```
+
+- Reads the live command tree from `CliApp.Build()`, so it always matches the code; open the HTML in a browser
+- Explorer: command tree, option table, live command preview (toggle short/long flags) and examples; deep link with `#notebook/deploy`
+- Flag matrix: every runnable command × every option; Short letters: letter clashes, missing shorts, free letters
+- Examples are curated in `scripts/cli_map/cli_map.html`; ones naming an option a command lacks are dropped, other commands get auto examples
+
 ## Release
 
 1. Raise `Version` in `dotnet/Directory.Build.props`. `setup update` compares it with the release tag, so it must be higher than the last release.
