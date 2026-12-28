@@ -59,7 +59,9 @@ public static class CliApp
         string[] args, TextWriter output, TextWriter error, Func<string, string?>? getEnv = null, BackgroundUpdateCheck? updates = null)
     {
         // Unquoted `-t a, b, c` is shell-split; rejoin before parsing (like the Typer entrypoint).
-        var parse = Build().Parse(Parsing.EndpointParser.RejoinSpacedCsvArgv(args));
+        // `-/t value` / `--/dry-run` disable an option: drop it (and its value) before parsing.
+        var root = Build();
+        var parse = root.Parse(DisabledOptions.Strip(root, Parsing.EndpointParser.RejoinSpacedCsvArgv(args)));
         if (parse.Action is ParseErrorAction || OptionLikeArgument(parse) is not null)
         {
             return ReportUsageError(parse, ConsoleFor(error));

@@ -42,6 +42,9 @@ Have you ever wanted to:
 > [!TIP]
 > Are you working with agents? Use `fabric-tools env` to set `FABRIC_TOOLS_READONLY=1` to block any destructive commands.
 
+> [!TIP]
+> Put a `/` after a flag's dashes to switch it off without deleting it: `-/s` or `--/dry-run`, and `-/t <workspaceId>:<itemId>` drops its value too.
+
 ## Example workflow
 
 ```powershell
