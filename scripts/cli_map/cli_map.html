@@ -89,7 +89,9 @@
      .wide has 16px top padding, hence -16px; the count row's top is set from the first row's height in JS. */
   .matrix thead th { position: sticky; top: -16px; z-index: 3; background: var(--bg); }
   .matrix thead th:first-child { left: 0; }
-  .matrix tr.cnt th { box-shadow: inset 0 -1px 0 #3a414d; }
+  /* Collapsed borders do not move with sticky cells and would leave a see-through 1px strip; header lines are inset shadows. */
+  .matrix thead th { border-bottom: 0; }
+  .matrix tr.cnt th, .matrix th.head { box-shadow: inset 0 -1px 0 #3a414d; }
   .matrix td:first-child, .matrix th:first-child { text-align: left; position: sticky; left: 0; z-index: 1; background: var(--bg);
     width: auto; white-space: nowrap; padding: 2px 14px 2px 4px; }
   /* The label wrapper, not the th, is positioned so every header background paints beneath every rotated label. */
