@@ -55,7 +55,7 @@ list APIs for gen1 / paginated reports); zero matches is an error. Manifests sta
 
 | Mode | `--origin` / `-o` | `--target` / `-t` |
 |------|-------------------|-------------------|
-| download | required remote | optional local path |
+| download | required remote | optional local path, or a folder ending in `\` or `/` (default: remote name in the current folder) |
 | deploy | required local path or remote | required remote |
 | compare | required local path or remote | required remote |
 | delete | not used | required remote |

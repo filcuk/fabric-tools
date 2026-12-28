@@ -367,6 +367,9 @@ public class PaginatedReportTests
         var fake = new Fake();
         var target = new Target(WS, Report);
         Assert.Equal("Sales.rdl", PowerBiConfirm.ResolveDownloadFiles(fake.Client, PaginatedReportOps.Kind, [new WorkItem(target, null)])[0].File);
+        Assert.Equal(
+            "out\\Sales.rdl",
+            PowerBiConfirm.ResolveDownloadFiles(fake.Client, PaginatedReportOps.Kind, [new WorkItem(target, "out\\")])[0].File);
         Assert.Equal("Orders.rdl", PowerBiConfirm.ResolveDownloadFiles(fake.Client, PaginatedReportOps.Kind, [new WorkItem(target, "Orders")])[0].File);
     }
 

@@ -57,6 +57,10 @@ Have you ever wanted to:
 fabric-tools inspect workspace list -f 'projects'
 fabric-tools inspect item list -t <workspaceId> -a Notebook
 
+# Download a notebook to the current folder, or to .\notebooks\, under its Fabric name
+fabric-tools notebook download -o <workspaceId>:<notebookId>
+fabric-tools notebook download -o <workspaceId>:<notebookId> -t .\notebooks\
+
 # Download a notebook from Fabric and save a deployment manifest
 fabric-tools notebook download -s -o <workspaceId>:<notebookId> -t .\etl.ipynb -m etl
 

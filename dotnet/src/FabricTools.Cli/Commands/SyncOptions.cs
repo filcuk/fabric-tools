@@ -46,6 +46,7 @@ internal static class SyncOptions
 
     public static readonly string TargetDownloadHelp = OptionHelp(
         "Local destination path. Defaults to remote display name with the kind extension in the current folder. " +
+        "A path ending in \\ (or . / ..) is a folder: the remote name is used inside it. " +
         "Repeatable or comma-separated (spaces after commas OK). One path may broadcast to all origins.");
 
     public static readonly string TargetDeployHelp = ConditionalRequiredHelp(

@@ -181,6 +181,7 @@ public sealed class Wizard(
             if (_activity == "download")
             {
                 Echo.Line("\nEnter target(s). Local path defaults to remote name + extension.");
+                Echo.Line("A local path ending in \\ is a folder: the remote name is used inside it.");
             }
 
             Repeat("Add another target?", () => _targets.Add(Text(TargetPrompt())));

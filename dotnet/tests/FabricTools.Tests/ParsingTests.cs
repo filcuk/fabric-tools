@@ -115,17 +115,51 @@ public class ParsingTests
     }
 
     [Theory]
-    [InlineData(".")]
-    [InlineData(".\\")]
-    [InlineData("./")]
-    [InlineData("..")]
-    [InlineData("out\\..")]
-    [InlineData("C:\\")]
-    public void Download_TargetWithoutName_FailsBeforeAuth(string path)
+    [InlineData(".", ".\\")]
+    [InlineData(".\\", ".\\")]
+    [InlineData("./", ".\\")]
+    [InlineData("..", "..\\")]
+    [InlineData("out\\..", "out\\..\\")]
+    [InlineData("C:\\", "C:\\")]
+    [InlineData(".\\out\\", "out\\")]
+    [InlineData("out/", "out\\")]
+    public void Download_TargetFolder_IsMarked(string path, string expected)
+    {
+        var items = EndpointParser.BuildWorkItemsFromCli(CommandMode.Download, [$"{WS}:{A}"], [path], dryRun: false);
+        Assert.Equal(expected, items[0].File);
+    }
+
+    [Fact]
+    public void Download_TargetBareDrive_FailsBeforeAuth()
     {
         var exc = Assert.Throws<ParseException>(() =>
-            EndpointParser.BuildWorkItemsFromCli(CommandMode.Download, [$"{WS}:{A}"], [path], dryRun: false));
-        Assert.Contains("must name the artifact, not a folder", exc.Message, StringComparison.Ordinal);
+            EndpointParser.BuildWorkItemsFromCli(CommandMode.Download, [$"{WS}:{A}"], ["C:"], dryRun: false));
+        Assert.Contains("must name the artifact or a folder", exc.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CompareAndDeploy_DropTrailingSeparator()
+    {
+        foreach (var mode in new[] { CommandMode.Compare, CommandMode.Deploy })
+        {
+            var items = EndpointParser.BuildWorkItemsFromCli(mode, [$"{WS}:{A}"], ["etl.Notebook\\"], dryRun: false);
+            Assert.Equal("etl.Notebook", items[0].File);
+        }
+    }
+
+    [Fact]
+    public void ResolveDownloadFiles_UsesRemoteNamePerFolder()
+    {
+        var remote = new Target(WS, A);
+        string?[] files = [null, "a\\", "a\\", "b\\", "..\\", "named", "x.ipynb\\"];
+        var items = LocalPaths.ResolveDownloadFiles(
+            [.. files.Select(f => new WorkItem(remote, f))],
+            ".ipynb",
+            path => LocalPaths.EnsureKindPathSuffix(path, ".ipynb"),
+            _ => "NB");
+        Assert.Equal(
+            ["NB.ipynb", "a\\NB.ipynb", "a\\NB (2).ipynb", "b\\NB.ipynb", "..\\NB.ipynb", "named.ipynb", "x.ipynb"],
+            items.Select(i => i.File));
     }
 
     [Theory]

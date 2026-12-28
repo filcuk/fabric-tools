@@ -319,7 +319,7 @@ public static class SyncOrchestrator
                 results = spec.RunDryRun(client, req);
 
                 // A failed remote has no name to build a default path from (the lookup would fall back to the item id).
-                if (req.Mode == CommandMode.Download && (results.All(r => r.Ok) || req.Items.All(i => i.File is not null)))
+                if (req.Mode == CommandMode.Download && (results.All(r => r.Ok) || req.Items.All(i => i.File is not null && !LocalPaths.IsFolder(i.File))))
                 {
                     results = [.. CheckDownloadPaths(spec, req, client!), .. results];
                 }
@@ -332,6 +332,10 @@ public static class SyncOrchestrator
         catch (AuthException exc)
         {
             throw SyncCommon.FailAuth(exc);
+        }
+        catch (ParseException exc)
+        {
+            throw SyncCommon.ExitError(exc.Message);
         }
         catch (Exception exc)
         {

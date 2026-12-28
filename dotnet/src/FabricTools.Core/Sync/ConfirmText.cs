@@ -25,10 +25,6 @@ public static class ConfirmText
         return string.Empty;
     }
 
-    /// <summary>Apply <paramref name="normalize"/> to each explicit local download path.</summary>
-    public static List<WorkItem> NormalizeExplicitDownloadFiles(IEnumerable<WorkItem> items, Func<string, string> normalize) =>
-        [.. items.Select(item => item with { File = item.File is null ? null : normalize(item.File) })];
-
     /// <summary>Like <c>Path.exists()</c>: file or directory.</summary>
     public static bool PathExists(string path) => File.Exists(path) || Directory.Exists(path);
 }

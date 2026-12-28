@@ -105,9 +105,14 @@ public static class EndpointParser
     /// <summary>
     /// Classify <c>--origin</c> or <c>--target</c> values as remotes or paths. Each flag occurrence
     /// must be all remotes or all paths; across occurrences the result must be one kind too.
+    /// <paramref name="markFolders"/> keeps folder paths recognisable (see <see cref="LocalPaths.MarkFolder"/>).
     /// </summary>
     public static (List<Target> Remotes, List<string> Paths) ClassifyEndpointValues(
-        IReadOnlyList<string>? values, string option, bool allowCreate, SelectorKindCheck? kindCheck = null)
+        IReadOnlyList<string>? values,
+        string option,
+        bool allowCreate,
+        SelectorKindCheck? kindCheck = null,
+        bool markFolders = false)
     {
         var remotes = new List<Target>();
         var paths = new List<string>();
@@ -119,7 +124,7 @@ public static class EndpointParser
         string? kind = null;
         foreach (var raw in values)
         {
-            var (pieceRemotes, piecePaths) = ClassifyOneFlagValue(raw, option, allowCreate, kindCheck);
+            var (pieceRemotes, piecePaths) = ClassifyOneFlagValue(raw, option, allowCreate, kindCheck, markFolders);
             if (pieceRemotes.Count > 0 && piecePaths.Count > 0)
             {
                 throw new ParseException($"{option} value mixes remote selectors and local paths: '{raw}'");
@@ -163,7 +168,8 @@ public static class EndpointParser
     {
         var allowCreate = mode == CommandMode.Deploy;
         var (originRemotes, originPaths) = ClassifyEndpointValues(originValues, "--origin", allowCreate, kindCheck);
-        var (targetRemotes, targetPaths) = ClassifyEndpointValues(targetValues, "--target", allowCreate, kindCheck);
+        var (targetRemotes, targetPaths) = ClassifyEndpointValues(
+            targetValues, "--target", allowCreate, kindCheck, markFolders: mode == CommandMode.Download);
         return new ClassifiedEndpoints(originRemotes, originPaths, targetRemotes, targetPaths);
     }
 
@@ -463,18 +469,17 @@ public static class EndpointParser
     }
 
     /// <summary>
-    /// Download <c>--target</c> names the artifact, so a path with no last segment (<c>.</c>, <c>.\</c>, a drive
-    /// root) or ending in <c>..</c> cannot take the kind extension. Checked here so it fails before sign-in.
+    /// Download <c>--target</c> names the artifact or a folder; a bare drive (<c>C:</c>) is neither.
+    /// Checked here so it fails before sign-in.
     /// </summary>
     private static void RequireNamedDownloadPaths(IReadOnlyList<string> paths)
     {
         foreach (var path in paths)
         {
-            var name = PyPath.Name(path);
-            if (name.Length == 0 || name == "..")
+            if (PyPath.Name(path).Length == 0 && !LocalPaths.IsFolder(path))
             {
                 throw new ParseException(
-                    $"download --target must name the artifact, not a folder: '{path}' (omit --target to use the remote name)");
+                    $"download --target must name the artifact or a folder: '{path}' (omit --target to use the current folder)");
             }
         }
     }
@@ -565,7 +570,7 @@ public static class EndpointParser
     }
 
     private static (List<Target> Remotes, List<string> Paths) ClassifyOneFlagValue(
-        string raw, string option, bool allowCreate, SelectorKindCheck? kindCheck)
+        string raw, string option, bool allowCreate, SelectorKindCheck? kindCheck, bool markFolders)
     {
         var pieces = SplitCsv(raw);
         if (pieces.Count == 0)
@@ -596,7 +601,7 @@ public static class EndpointParser
                 throw new ParseException($"invalid {option} remote selector: '{piece}'{SelectorPath.FailureHint(piece)}");
             }
 
-            paths.Add(PyPath.Normalize(piece));
+            paths.Add(markFolders ? LocalPaths.MarkFolder(piece) : PyPath.Normalize(piece));
             currentWs = null;
         }
 

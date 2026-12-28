@@ -547,6 +547,47 @@ public class SyncTests
     }
 
     [Fact]
+    public void Download_IntoFolder_UsesRemoteNames()
+    {
+        using var tmp = new TempDir();
+        var fake = new Fake();
+        var folder = tmp.Combine("out") + "\\";
+        var (dry, dryOut, _) = Run(fake, Request(CommandMode.Download, [folder], [$"{WS}:{Item}"], dryRun: true));
+        Assert.Equal(ExitCodes.Ok, dry);
+        Assert.Contains("NB.ipynb (will be created)", dryOut, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(folder));
+
+        var (code, _, _) = Run(
+            fake, Request(CommandMode.Download, [folder], [$"{WS}:{Item},{Item2}"], manifest: tmp.Combine("plan")));
+        Assert.Equal(ExitCodes.Ok, code);
+        Assert.True(File.Exists(tmp.Combine("out/NB.ipynb")));
+        Assert.True(File.Exists(tmp.Combine("out/NB (2).ipynb")));
+        var data = JsonNode.Parse(File.ReadAllText(tmp.Combine("plan.ftdep")))!;
+        Assert.Equal("out/NB.ipynb", data["entries"]![0]!["file"]!.GetValue<string>().Replace('\\', '/'));
+
+        // A manifest file names the artifact, even with a trailing separator.
+        var edited = File.ReadAllText(tmp.Combine("plan.ftdep")).Replace("NB.ipynb\"", "NB.ipynb/\"", StringComparison.Ordinal);
+        File.WriteAllText(tmp.Combine("plan.ftdep"), edited);
+        var (loaded, loadedOut, _) = Run(fake, Request(CommandMode.Download, dryRun: true, manifest: tmp.Combine("plan")));
+        Assert.Equal(ExitCodes.Ok, loaded);
+        Assert.Contains("NB.ipynb (will be overwritten)", loadedOut, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DryRun_DownloadFolder_NeedsKnownItem()
+    {
+        using var tmp = new TempDir();
+        var folder = tmp.Combine("out") + "\\";
+        var (code, _, err) = Run(new Fake(), Request(CommandMode.Download, [folder], dryRun: true));
+        Assert.Equal(ExitCodes.User, code);
+        Assert.Contains("--origin", err, StringComparison.Ordinal);
+
+        var (_, output, _) = Run(
+            new Fake { MissingItems = true }, Request(CommandMode.Download, [folder], [$"{WS}:{Item}"], dryRun: true));
+        Assert.DoesNotContain("local ok", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DryRun_WithManifest_WritesFile()
     {
         using var tmp = new TempDir();
