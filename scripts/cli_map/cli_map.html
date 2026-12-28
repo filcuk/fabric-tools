@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>fabric-tools CLI map</title>
+<link rel="icon" href="/*__ICON_URI__*/">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root {
@@ -13,7 +14,12 @@
   body { margin: 0; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; }
   code, .mono, input.val { font-family: "Cascadia Code", Consolas, monospace; font-size: 13px; }
   header { display: flex; align-items: center; gap: 16px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
-  header h1 { font-size: 16px; margin: 0; }
+  header h1 { font-size: 16px; margin: 0; white-space: nowrap; }
+  header .meta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header > :not(.meta) { flex-shrink: 0; }
+  nav.tabs button, label.toggle { white-space: nowrap; }
+  header .logo { width: 22px; height: 22px; display: block; }
+  header .logo:not([src]), header .logo[src=""] { display: none; }
   header .meta { color: var(--dim); font-size: 12px; }
   nav.tabs { display: flex; gap: 4px; margin-left: auto; }
   nav.tabs button { background: none; border: 1px solid var(--line); color: var(--dim); padding: 4px 12px; border-radius: 4px; cursor: pointer; }
@@ -79,8 +85,11 @@
   .wide { flex: 1; overflow: auto; padding: 16px 24px 48px; }
   .matrix { width: auto; margin-right: 120px; }
   .matrix td, .matrix th { text-align: center; font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; padding: 2px 0; width: 28px; min-width: 28px; }
-  .matrix thead { position: sticky; top: -16px; z-index: 3; }
-  .matrix thead th { position: static; background: var(--bg); }
+  /* Header cells are sticky themselves (a sticky thead paints under the sticky command column in Chromium).
+     .wide has 16px top padding, hence -16px; the count row's top is set from the first row's height in JS. */
+  .matrix thead th { position: sticky; top: -16px; z-index: 3; background: var(--bg); }
+  .matrix thead th:first-child { left: 0; }
+  .matrix tr.cnt th { box-shadow: inset 0 -1px 0 #3a414d; }
   .matrix td:first-child, .matrix th:first-child { text-align: left; position: sticky; left: 0; z-index: 1; background: var(--bg);
     width: auto; white-space: nowrap; padding: 2px 14px 2px 4px; }
   /* The label wrapper, not the th, is positioned so every header background paints beneath every rotated label. */
@@ -90,7 +99,7 @@
     white-space: nowrap; color: #aeb3bd; font-weight: normal; }
   .matrix th.rot.col-hl span { color: var(--accent); }
   .matrix th.head { vertical-align: bottom; color: var(--dim); }
-  .matrix tr.cnt th { font-size: 10px; color: var(--dim); font-weight: normal; border-bottom: 1px solid #3a414d; }
+  .matrix tr.cnt th { font-size: 10px; color: var(--dim); font-weight: normal; }
   .matrix td.y { color: var(--ok); } .matrix td.r { color: var(--err); } .matrix td.nos { color: var(--warn); }
   .matrix tbody tr:hover td, .matrix .col-hl { background: #1f232b; }
   .matrix tbody tr:hover td.col-hl { background: #283041; }
@@ -176,6 +185,7 @@
 </head>
 <body>
 <header>
+  <img class="logo" alt="" src="/*__ICON_URI__*/">
   <h1>fabric-tools CLI map</h1>
   <span class="meta" id="meta"></span>
   <nav class="tabs">
@@ -619,6 +629,13 @@ function renderMatrix() {
     }).join("")}</tr>`;
   }
   document.getElementById("matrix").innerHTML = h + "</tbody></table>";
+  const head = document.querySelector("#matrix thead tr");
+  const top = head.getBoundingClientRect().height - 16;
+  document.querySelectorAll("#matrix tr.cnt th").forEach(th => th.style.top = top + "px");
+  // Each sticky header cell paints as its own layer; descending z-index keeps a rotated label (which leans
+  // right, over later columns) above the backgrounds of the cells it overlaps.
+  const ths = head.cells;
+  for (let i = 0; i < ths.length; i++) ths[i].style.zIndex = 4 + ths.length - i;
   hlCol = -1;
 }
 document.getElementById("matrix").addEventListener("click", e => { const c = e.target.closest("td.cmd"); if (c) select(c.dataset.p.split(" ")); });
@@ -857,7 +874,7 @@ for (const id of ["useShort", "showHidden", "showIssues", "showIntended"]) docum
   renderTree(); renderDetail();
   const v = document.querySelector("nav.tabs button.on").dataset.view; if (v !== "explore") showView(v);
 });
-document.getElementById("meta").textContent = `${CLI.version} · app ${CLI.appVersion} · generated ${CLI.generated}`;
+document.getElementById("meta").textContent = document.getElementById("meta").title = `${CLI.version} · app ${CLI.appVersion} · generated ${CLI.generated}`;
 // #notebook/deploy opens a command; @explore / @hier / @matrix / @flags picks a view (no hash = Start);
 // !issues turns the highlight on; !intended also lists intended shared letters.
 const fromHash = () => {

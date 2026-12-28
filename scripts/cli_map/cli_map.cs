@@ -79,8 +79,12 @@ if (!template.Contains(Marker, StringComparison.Ordinal))
     return 1;
 }
 
+// App icon (res/app.svg) as a data URI for the favicon and the header; left empty when the file is missing.
+var iconPath = Path.Combine(repo, "res", "app.svg");
+var icon = File.Exists(iconPath) ? "data:image/svg+xml;base64," + Convert.ToBase64String(File.ReadAllBytes(iconPath)) : string.Empty;
+
 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-File.WriteAllText(output, template.Replace(Marker, json));
+File.WriteAllText(output, template.Replace(Marker, json).Replace("/*__ICON_URI__*/", icon));
 var jsonPath = Path.Combine(Path.GetDirectoryName(output)!, "cli-map.json");
 File.WriteAllText(jsonPath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
 Console.WriteLine($"Wrote {Path.GetRelativePath(Environment.CurrentDirectory, output)} and {Path.GetRelativePath(Environment.CurrentDirectory, jsonPath)}");
