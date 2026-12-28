@@ -47,7 +47,7 @@ Both drop the paired item from the sync scope.
 Each word gets its own initial, and no command has both flags of a pair:
 
 - `-r`: `--remap` (deploy commands, `pack deploy`) and `--role`
-  (`semantic-model role member add|remove`)
+  (`semantic-model role …` commands that change one role)
 - `-c`: `--cells` (`notebook deploy`) and `--check` (`setup update`)
 - `-p`: `--publish` (`dataflow deploy`, `pack deploy`) and `--parameter`
   (`notebook run`, `pipeline run`)
@@ -61,6 +61,8 @@ If a command ever needs both flags of a pair, one of them must change.
 | `--no-wait` / `-w` | Primary word is `wait`; there is no `--wait` flag |
 | `--notify` | `-n` is `--name` |
 | `--member` | `-m` stays `--manifest` everywhere |
+| `--table`, `--column`, `--access`, `--permission` (`semantic-model role …`) | `-t`, `-c`, `-a`, `-p` are taken by other options |
+| `--expression`, `--description` (`semantic-model role …`) | `-e` is the exclude family; `-d` is `--dry-run` |
 
 ## Disabled flags
 

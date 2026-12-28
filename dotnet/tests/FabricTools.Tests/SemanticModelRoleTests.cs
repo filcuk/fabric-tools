@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using FabricTools.Auth;
 using FabricTools.Cli;
+using FabricTools.Cli.Commands;
 using FabricTools.Clients;
 using FabricTools.Sync.Kinds;
 using FabricTools.Ui;
@@ -429,11 +430,173 @@ public class SemanticModelRoleTests
         Assert.Empty(roles.Requests);
     }
 
+    private const string OnSales = "on semantic model \"Sales\" (2222222) in Dev (1111111)";
+
+    /// <summary>Run <paramref name="request"/> on <c>Sales</c> (role <c>Sales</c> unless set); <paramref name="silent"/> / <paramref name="dryRun"/> override it.</summary>
+    private static int Run(
+        IXmlaRoleClient roles, SemanticModelRoleRequest request, Func<string, string?>? getEnv = null, bool? silent = null, bool? dryRun = null) =>
+        SemanticModelRoleSync.RunSemanticModelRoleCommand(
+            new SemanticModelRoleRequest
+            {
+                Action = request.Action,
+                TargetValues = request.TargetValues ?? [WS + ":" + Sm],
+                RoleName = request.RoleName ?? "Sales",
+                NewName = request.NewName,
+                Description = request.Description,
+                Permission = request.Permission,
+                Table = request.Table,
+                Column = request.Column,
+                Expression = request.Expression,
+                Access = request.Access,
+                Silent = silent ?? request.Silent,
+                DryRun = dryRun ?? request.DryRun,
+                GetEnv = getEnv ?? NoEnv,
+            },
+            roles,
+            Http().Fabric,
+            () => "secret-token");
+
+    public static TheoryData<SemanticModelRoleRequest, RoleChange, string> RoleCommands => new()
+    {
+        {
+            new() { Action = XmlaRoleAction.RoleCreate, Description = "UK", Permission = "readrefresh" },
+            new CreateRole("Sales", "UK", ModelAccess.ReadRefresh),
+            "create role \"Sales\" with ReadRefresh permission"
+        },
+        { new() { Action = XmlaRoleAction.RoleCreate }, new CreateRole("Sales"), "create role \"Sales\" with Read permission" },
+        { new() { Action = XmlaRoleAction.RoleDelete }, new DeleteRole("Sales"), "delete role \"Sales\" with its members and permissions" },
+        { new() { Action = XmlaRoleAction.RoleRename, NewName = "UK" }, new RenameRole("Sales", "UK"), "rename role \"Sales\" to \"UK\"" },
+        { new() { Action = XmlaRoleAction.RoleSet, Description = "" }, new SetRoleProperties("Sales", ""), "set no description on role \"Sales\"" },
+        {
+            new() { Action = XmlaRoleAction.RoleSet, Description = "UK", Permission = "Administrator" },
+            new SetRoleProperties("Sales", "UK", ModelAccess.Administrator),
+            "set description \"UK\" and Administrator permission on role \"Sales\""
+        },
+        {
+            new() { Action = XmlaRoleAction.FilterSet, Table = "Region", Expression = "[Country] = \"UK\"" },
+            new SetTableFilter("Sales", "Region", "[Country] = \"UK\""),
+            "set filter on table \"Region\" for role \"Sales\" to [Country] = \"UK\""
+        },
+        { new() { Action = XmlaRoleAction.FilterClear, Table = "Region" }, new ClearTableFilter("Sales", "Region"), "clear filter on table \"Region\" for role \"Sales\"" },
+        {
+            new() { Action = XmlaRoleAction.OlsSet, Table = "Employee", Column = "Email", Access = "NONE" },
+            new SetColumnMetadata("Sales", "Employee", "Email", MetadataAccess.None),
+            "set None access to column \"Employee\"[Email] for role \"Sales\""
+        },
+        {
+            new() { Action = XmlaRoleAction.OlsSet, Table = "Salary", Access = "read" },
+            new SetTableMetadata("Sales", "Salary", MetadataAccess.Read),
+            "set Read access to table \"Salary\" for role \"Sales\""
+        },
+        {
+            new() { Action = XmlaRoleAction.OlsClear, Table = "Salary" },
+            new SetTableMetadata("Sales", "Salary", MetadataAccess.Default),
+            "clear object-level security on table \"Salary\" for role \"Sales\""
+        },
+        {
+            new() { Action = XmlaRoleAction.OlsClear, Table = "Employee", Column = "Email" },
+            new SetColumnMetadata("Sales", "Employee", "Email", MetadataAccess.Default),
+            "clear object-level security on column \"Employee\"[Email] for role \"Sales\""
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(RoleCommands))]
+    public void RoleCommandsSendOneChange(SemanticModelRoleRequest request, RoleChange expected, string planned)
+    {
+        using var scope = new ConsoleScope();
+        var roles = new FakeRoles();
+        Assert.Equal(ExitCodes.Ok, Run(roles, request, silent: true));
+        Assert.Equal([expected], Assert.Single(roles.Requests).Changes);
+
+        Assert.Equal(ExitCodes.Ok, Run(roles, request, dryRun: true));
+        Assert.Contains($"[dry-run] would {planned} {OnSales}", scope.Out.Output, StringComparison.Ordinal);
+        Assert.Single(roles.Requests);
+    }
+
+    [Theory]
+    [InlineData(XmlaRoleAction.RoleSet, null, null, null, "role set needs --description and/or --permission.")]
+    [InlineData(XmlaRoleAction.RoleCreate, "Write", null, null, "--permission must be one of None, Read, ReadRefresh, Refresh, Administrator (got 'Write').")]
+    [InlineData(XmlaRoleAction.OlsSet, null, "Region", "hidden", "--access must be none or read (got 'hidden').")]
+    [InlineData(XmlaRoleAction.OlsSet, null, null, "none", "Missing option --table.")]
+    [InlineData(XmlaRoleAction.FilterSet, null, "Region", null, "Missing option --expression.")]
+    [InlineData(XmlaRoleAction.RoleRename, null, null, null, "Missing option --name / -n.")]
+    public void BadRoleOptionsFailBeforeSignIn(XmlaRoleAction action, string? permission, string? table, string? access, string expected)
+    {
+        using var scope = new ConsoleScope();
+        var roles = new FakeRoles();
+        var tokens = 0;
+        var code = SemanticModelRoleSync.RunSemanticModelRoleCommand(
+            new SemanticModelRoleRequest { Action = action, TargetValues = [WS + ":" + Sm], RoleName = "Sales", Permission = permission, Table = table, Access = access, Silent = true, GetEnv = NoEnv },
+            roles,
+            () => throw new InvalidOperationException("no request expected"),
+            () => $"{++tokens}");
+        Assert.Equal(ExitCodes.User, code);
+        Assert.Contains(expected, Unwrapped(scope), StringComparison.Ordinal);
+        Assert.Equal(0, tokens);
+        Assert.Empty(roles.Requests);
+    }
+
+    [Fact]
+    public void ConfirmListsEachChangeOnEachModel()
+    {
+        using var scope = new ConsoleScope("n\n");
+        var roles = new FakeRoles();
+        Assert.Equal(ExitCodes.User, Run(roles, new SemanticModelRoleRequest { Action = XmlaRoleAction.RoleDelete, TargetValues = [WS + ":*"] }));
+        Assert.Contains("About to change semantic-model roles via XMLA:", scope.Out.Output, StringComparison.Ordinal);
+        Assert.Contains($"Delete role \"Sales\" with its members and permissions {OnSales}", scope.Out.Output, StringComparison.Ordinal);
+        Assert.Contains("Delete role \"Sales\" with its members and permissions on semantic model \"Stock\" (3333333)", scope.Out.Output, StringComparison.Ordinal);
+        Assert.Empty(roles.Requests);
+    }
+
+    [Fact]
+    public void ReadOnlyBlocksRoleChanges()
+    {
+        using var scope = new ConsoleScope();
+        var roles = new FakeRoles();
+        var env = Env((ReadOnlyGuard.ReadOnlyEnv, "1"));
+        Assert.Equal(ExitCodes.User, Run(roles, new SemanticModelRoleRequest { Action = XmlaRoleAction.RoleDelete, Silent = true }, env));
+        Assert.Contains("Refusing semantic-model role change", Unwrapped(scope), StringComparison.Ordinal);
+        Assert.Empty(roles.Requests);
+        Assert.Equal(ExitCodes.Ok, Run(roles, new SemanticModelRoleRequest { Action = XmlaRoleAction.RoleDelete, DryRun = true }, env));
+    }
+
+    [Theory]
+    [InlineData("create role \"Sales\" with Refresh permission", "create", "-r", "Sales", "--permission", "Refresh", "--description", "x")]
+    [InlineData("rename role \"Sales\" to \"UK\"", "rename", "-r", "Sales", "-n", "UK")]
+    [InlineData("set filter on table \"Region\" for role \"Sales\" to [Country] = \"UK\"", "filter", "set", "-r", "Sales", "--table", "Region", "--expression", "[Country] = \"UK\"")]
+    [InlineData("set None access to column \"Employee\"[Email] for role \"Sales\"", "ols", "set", "-r", "Sales", "--table", "Employee", "--column", "Email", "--access", "none")]
+    [InlineData("clear object-level security on table \"Salary\" for role \"Sales\"", "ols", "clear", "-r", "Sales", "--table", "Salary")]
+    public void CommandLineReachesTheRoleRunner(string planned, params string[] args)
+    {
+        using var scope = new ConsoleScope();
+        var roles = new FakeRoles();
+        SemanticModelCommand.MakeClient = Http().Fabric;
+        SemanticModelCommand.MakeRoleClient = () => roles;
+        SemanticModelCommand.GetEnv = NoEnv;
+        try
+        {
+            using var output = new StringWriter();
+            Assert.Equal(ExitCodes.Ok, CliApp.Invoke(["semantic-model", "role", .. args, "-t", $"{WS}:{Sm}", "-d"], output, output, NoEnv));
+            Assert.Contains($"[dry-run] would {planned} {OnSales}", scope.Out.Output, StringComparison.Ordinal);
+            Assert.Empty(roles.Requests);
+        }
+        finally
+        {
+            SemanticModelCommand.MakeClient = null;
+            SemanticModelCommand.MakeRoleClient = null;
+            SemanticModelCommand.GetEnv = null;
+        }
+    }
+
     [Theory]
     [InlineData("Missing option --target / -t.", "list")]
     [InlineData("Missing option --role / -r.", "member", "add", "-t", "a", "extra")]
     [InlineData("Missing option --member.", "member", "add", "-t", "a", "-r", "b")]
     [InlineData("No such option: --nope", "member", "remove", "--nope")]
+    [InlineData("Missing option --table.", "filter", "set", "-t", "a", "-r", "b", "--expression", "TRUE()")]
+    [InlineData("Missing option --access.", "ols", "set", "-t", "a", "-r", "b", "--table", "T")]
+    [InlineData("Missing option --name / -n.", "rename", "-t", "a", "-r", "b")]
     public void MissingOptionsReadLikeClick(string expected, params string[] args)
     {
         using var output = new StringWriter();

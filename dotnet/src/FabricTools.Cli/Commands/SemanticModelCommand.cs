@@ -151,57 +151,109 @@ internal static class SemanticModelCommand
 
     private static Command Role()
     {
-        var member = new Command("member", "Add or remove members on a semantic-model RLS role.")
+        var member = new Command("member", "Add or remove members on a semantic-model role.")
         {
-            RoleAction("add", "Add a member to an RLS role on semantic model(s) via XMLA.", XmlaRoleAction.MemberAdd),
-            RoleAction("remove", "Remove a member from an RLS role on semantic model(s) via XMLA.", XmlaRoleAction.MemberRemove),
+            RoleAction("add", "Add a member to a role on semantic model(s) via XMLA.", XmlaRoleAction.MemberAdd, RoleOption(), MemberOption()),
+            RoleAction("remove", "Remove a member from a role on semantic model(s) via XMLA.", XmlaRoleAction.MemberRemove, RoleOption(), MemberOption()),
         };
         CliApp.ShowHelpWhenBare(member);
-        var role = new Command("role", "Manage semantic-model RLS role membership (XMLA).")
+
+        var filter = new Command("filter", "Set or clear a role's DAX row filter (RLS) on a table.")
         {
-            RoleAction("list", "List RLS roles and members for semantic model(s) via XMLA.", XmlaRoleAction.List),
+            RoleAction("set", "Set the DAX row filter on a table for a role via XMLA.", XmlaRoleAction.FilterSet, RoleOption(), TableOption(), ExpressionOption()),
+            RoleAction("clear", "Clear the DAX row filter on a table for a role via XMLA (object-level security is kept).", XmlaRoleAction.FilterClear, RoleOption(), TableOption()),
+        };
+        CliApp.ShowHelpWhenBare(filter);
+
+        var ols = new Command("ols", "Set or clear object-level security (OLS) on a table or column.")
+        {
+            RoleAction("set", "Hide (none) or show (read) a table or column for a role via XMLA.", XmlaRoleAction.OlsSet, RoleOption(), TableOption(), ColumnOption(), AccessOption()),
+            RoleAction("clear", "Clear object-level security on a table or column for a role via XMLA.", XmlaRoleAction.OlsClear, RoleOption(), TableOption(), ColumnOption()),
+        };
+        CliApp.ShowHelpWhenBare(ols);
+
+        var group = new Command("role", "Manage semantic-model roles: RLS filters, object-level security and members (XMLA).")
+        {
+            RoleAction("list", "List roles with permissions, filters, object-level security and members via XMLA.", XmlaRoleAction.List),
+            RoleAction("create", "Create a role on semantic model(s) via XMLA.", XmlaRoleAction.RoleCreate, RoleOption(), DescriptionOption(), PermissionOption("Model permission for the new role; default Read.")),
+            RoleAction("delete", "Delete a role, with its members and permissions, via XMLA.", XmlaRoleAction.RoleDelete, RoleOption()),
+            RoleAction("rename", "Rename a role via XMLA.", XmlaRoleAction.RoleRename, RoleOption(), NewNameOption()),
+            RoleAction("set", "Change a role's description and/or model permission via XMLA.", XmlaRoleAction.RoleSet, RoleOption(), DescriptionOption(), PermissionOption("New model permission.")),
+            filter,
+            ols,
             member,
         };
-        CliApp.ShowHelpWhenBare(role);
-        return role;
+        CliApp.ShowHelpWhenBare(group);
+        return group;
     }
 
-    private static Command RoleAction(string name, string description, XmlaRoleAction action)
+    private static Option<string?> RoleOption() => RequiredText("--role", "-r", "Model role name.");
+
+    private static Option<string?> MemberOption() => RequiredText("--member", null, "Member UPN or Entra group display name (AzureAD).");
+
+    private static Option<string?> TableOption() => RequiredText("--table", null, "Model table name.");
+
+    private static Option<string?> ExpressionOption() => RequiredText("--expression", null, "DAX filter expression, e.g. [Country] = \"UK\".");
+
+    private static Option<string?> ColumnOption() => Single("--column", null, OptionHelp("Column on --table; default: the table itself."));
+
+    private static Option<string?> AccessOption() => RequiredText("--access", null, "none (hide) or read (show).");
+
+    private static Option<string?> DescriptionOption() => Single("--description", null, OptionHelp("Role description; \"\" clears it."));
+
+    private static Option<string?> PermissionOption(string help) =>
+        Single("--permission", null, OptionHelp(help + " One of None, Read, ReadRefresh, Refresh, Administrator."));
+
+    private static Option<string?> NewNameOption() => RequiredText("--name", "-n", "New role name.");
+
+    /// <summary>
+    /// One role subcommand: target, filter, silent and dry-run, plus <paramref name="extra"/> options. The request reads each extra
+    /// option by its name, so one factory call per command is enough.
+    /// </summary>
+    private static Command RoleAction(string name, string description, XmlaRoleAction action, params Option<string?>[] extra)
     {
         var listing = action == XmlaRoleAction.List;
         var target = Target(RoleTargetHelp);
         target.Required = true;
-        var role = RequiredText("--role", "-r", "Model role name.");
-        var member = RequiredText("--member", null, "Member UPN or Entra group display name (AzureAD).");
         var filter = Filter();
         var silent = Flag("--silent", "-s", listing ? OptionHelp("Accepted for scripts; listing never prompts.") : SilentHelp);
         var dryRun = DryRun(OptionHelp(listing
             ? "Resolve targets only; do not call XMLA."
-            : "Resolve targets and confirm plan only; do not mutate."));
+            : "Resolve targets and confirm plan only; do not change the model."));
         var command = new Command(name, description) { target };
-        if (!listing)
+        foreach (var option in extra)
         {
-            command.Options.Add(role);
-            command.Options.Add(member);
+            command.Options.Add(option);
         }
 
         command.Options.Add(filter);
         command.Options.Add(silent);
         command.Options.Add(dryRun);
-        command.SetAction(parse => SemanticModelRoleSync.RunSemanticModelRoleCommand(
-            new SemanticModelRoleRequest
-            {
-                Action = action,
-                TargetValues = Values(parse, target),
-                NameFilter = parse.GetValue(filter),
-                RoleName = listing ? null : parse.GetValue(role),
-                MemberName = listing ? null : parse.GetValue(member),
-                Silent = parse.GetValue(silent),
-                DryRun = parse.GetValue(dryRun),
-                GetEnv = GetEnv,
-            },
-            MakeRoleClient?.Invoke() ?? new TomRoleClient(),
-            MakeClient));
+        command.SetAction(parse =>
+        {
+            string? Text(string flag) => extra.FirstOrDefault(o => o.Name == flag) is { } option ? parse.GetValue(option) : null;
+            return SemanticModelRoleSync.RunSemanticModelRoleCommand(
+                new SemanticModelRoleRequest
+                {
+                    Action = action,
+                    TargetValues = Values(parse, target),
+                    NameFilter = parse.GetValue(filter),
+                    RoleName = Text("--role"),
+                    MemberName = Text("--member"),
+                    NewName = Text("--name"),
+                    Description = Text("--description"),
+                    Permission = Text("--permission"),
+                    Table = Text("--table"),
+                    Column = Text("--column"),
+                    Expression = Text("--expression"),
+                    Access = Text("--access"),
+                    Silent = parse.GetValue(silent),
+                    DryRun = parse.GetValue(dryRun),
+                    GetEnv = GetEnv,
+                },
+                MakeRoleClient?.Invoke() ?? new TomRoleClient(),
+                MakeClient);
+        });
         return command;
     }
 

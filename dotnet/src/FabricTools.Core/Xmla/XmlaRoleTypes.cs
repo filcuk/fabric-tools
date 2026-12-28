@@ -6,6 +6,14 @@ public enum XmlaRoleAction
     List,
     MemberAdd,
     MemberRemove,
+    RoleCreate,
+    RoleDelete,
+    RoleRename,
+    RoleSet,
+    FilterSet,
+    FilterClear,
+    OlsSet,
+    OlsClear,
 }
 
 /// <summary>XMLA role operation failure (mirrors <c>XmlaRolesError</c>); <see cref="Code"/> and <see cref="Stage"/> are shown to the user.</summary>

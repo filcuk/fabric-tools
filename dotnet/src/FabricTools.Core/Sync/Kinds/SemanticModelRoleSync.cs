@@ -24,6 +24,25 @@ public sealed class SemanticModelRoleRequest
 
     public string? MemberName { get; init; }
 
+    /// <summary>New role name for <see cref="XmlaRoleAction.RoleRename"/>.</summary>
+    public string? NewName { get; init; }
+
+    /// <summary>Role description for create / set; <c>""</c> clears it on set.</summary>
+    public string? Description { get; init; }
+
+    /// <summary>Model permission name (<c>Read</c>, <c>ReadRefresh</c>, …) for create / set.</summary>
+    public string? Permission { get; init; }
+
+    public string? Table { get; init; }
+
+    public string? Column { get; init; }
+
+    /// <summary>DAX row filter for <see cref="XmlaRoleAction.FilterSet"/>.</summary>
+    public string? Expression { get; init; }
+
+    /// <summary>Object-level access (<c>none</c> or <c>read</c>) for <see cref="XmlaRoleAction.OlsSet"/>.</summary>
+    public string? Access { get; init; }
+
     public bool Silent { get; init; }
 
     public bool DryRun { get; init; }
@@ -32,8 +51,8 @@ public sealed class SemanticModelRoleRequest
 }
 
 /// <summary>
-/// List / add / remove RLS role members (mirrors <c>sync/kinds/semantic_model_role.py</c>). A custom runner: the operation is
-/// neither a definition sync nor an item job.
+/// Semantic-model roles over XMLA: list, members, role create / delete / rename / set, DAX row filters and object-level security
+/// (started from <c>sync/kinds/semantic_model_role.py</c>). A custom runner: the operation is neither a definition sync nor an item job.
 /// </summary>
 public static class SemanticModelRoleSync
 {
@@ -68,9 +87,11 @@ public static class SemanticModelRoleSync
     private static int Run(
         SemanticModelRoleRequest req, IXmlaRoleClient roleClient, Func<FabricClient> makeClient, Func<string> getToken, CancellationToken cancel)
     {
-        if (req.Action != XmlaRoleAction.List)
+        var changes = Changes(req);
+        if (changes.Count > 0)
         {
-            EnsureChangeAllowed(req);
+            var what = req.Action is XmlaRoleAction.MemberAdd or XmlaRoleAction.MemberRemove ? "semantic-model role member change" : "semantic-model role change";
+            SyncCommon.EnforceReadonlyMutation(what, req.DryRun, req.GetEnv);
         }
 
         var client = ResolveTargets(req, makeClient, out var targets);
@@ -91,14 +112,14 @@ public static class SemanticModelRoleSync
             {
                 foreach (var model in models)
                 {
-                    Echo.Line(DryRunLine(req, model), Palette.Ok);
+                    Echo.Line(DryRunLine(changes, model), Palette.Ok);
                 }
 
                 return ExitCodes.Ok;
             }
 
-            Confirm(req, models);
-            return Execute(req, models, roleClient, getToken, cancel);
+            Confirm(req, changes, models);
+            return Execute(req, changes, models, roleClient, getToken, cancel);
         }
         catch (SyncExitException)
         {
@@ -122,14 +143,65 @@ public static class SemanticModelRoleSync
         }
     }
 
-    private static void EnsureChangeAllowed(SemanticModelRoleRequest req)
+    /// <summary>
+    /// The XMLA changes for one command (none for listing), checked before sign-in. Every check names the flag, as the CLI
+    /// marks these options required but the wizard builds the request itself.
+    /// </summary>
+    private static List<RoleChange> Changes(SemanticModelRoleRequest req)
     {
-        SyncCommon.EnforceReadonlyMutation("semantic-model role member change", req.DryRun, req.GetEnv);
-        if (string.IsNullOrEmpty(req.RoleName) || string.IsNullOrEmpty(req.MemberName))
+        if (req.Action == XmlaRoleAction.List)
         {
-            throw SyncCommon.ExitError("--role and --member are required for member add/remove.");
+            return [];
         }
+
+        var role = Need(req.RoleName, "--role / -r");
+        return req.Action switch
+        {
+            XmlaRoleAction.MemberAdd => [new AddMember(role, Need(req.MemberName, "--member"))],
+            XmlaRoleAction.MemberRemove => [new RemoveMember(role, Need(req.MemberName, "--member"))],
+            XmlaRoleAction.RoleCreate => [new CreateRole(role, Blank(req.Description), req.Permission is null ? ModelAccess.Read : ParseModelAccess(req.Permission))],
+            XmlaRoleAction.RoleDelete => [new DeleteRole(role)],
+            XmlaRoleAction.RoleRename => [new RenameRole(role, Need(req.NewName, "--name / -n"))],
+            XmlaRoleAction.RoleSet => [RoleSet(req, role)],
+            XmlaRoleAction.FilterSet => [new SetTableFilter(role, Need(req.Table, "--table"), Need(req.Expression, "--expression"))],
+            XmlaRoleAction.FilterClear => [new ClearTableFilter(role, Need(req.Table, "--table"))],
+            XmlaRoleAction.OlsSet => [Ols(req, role, ParseAccess(Need(req.Access, "--access")))],
+            XmlaRoleAction.OlsClear => [Ols(req, role, MetadataAccess.Default)],
+            _ => throw new InvalidOperationException($"Unknown role action: {req.Action}"),
+        };
     }
+
+    private static SetRoleProperties RoleSet(SemanticModelRoleRequest req, string role) =>
+        req.Description is null && req.Permission is null
+            ? throw SyncCommon.ExitError("role set needs --description and/or --permission.")
+            : new SetRoleProperties(role, req.Description, req.Permission is null ? null : ParseModelAccess(req.Permission));
+
+    private static RoleChange Ols(SemanticModelRoleRequest req, string role, MetadataAccess access)
+    {
+        var table = Need(req.Table, "--table");
+        return string.IsNullOrWhiteSpace(req.Column)
+            ? new SetTableMetadata(role, table, access)
+            : new SetColumnMetadata(role, table, req.Column.Trim(), access);
+    }
+
+    private static string Need(string? value, string flag) =>
+        string.IsNullOrWhiteSpace(value) ? throw SyncCommon.ExitError($"Missing option {flag}.") : value.Trim();
+
+    private static string? Blank(string? text) => string.IsNullOrEmpty(text) ? null : text;
+
+    /// <summary>Model permission by name, any case; <c>None</c> is accepted, as TOM has it.</summary>
+    private static ModelAccess ParseModelAccess(string text) =>
+        Enum.GetNames<ModelAccess>().FirstOrDefault(n => string.Equals(n, text.Trim(), StringComparison.OrdinalIgnoreCase)) is { } name
+            ? Enum.Parse<ModelAccess>(name)
+            : throw SyncCommon.ExitError($"--permission must be one of {string.Join(", ", Enum.GetNames<ModelAccess>())} (got {PyRepr.Str(text)}).");
+
+    /// <summary><c>none</c> hides the object from the role; <c>read</c> shows it. Clearing is <c>role ols clear</c>.</summary>
+    private static MetadataAccess ParseAccess(string text) => text.Trim().ToLowerInvariant() switch
+    {
+        "none" => MetadataAccess.None,
+        "read" => MetadataAccess.Read,
+        _ => throw SyncCommon.ExitError($"--access must be none or read (got {PyRepr.Str(text)})."),
+    };
 
     /// <summary>Concrete model targets; returns the client opened for <c>workspaceId:*</c> expansion, if any.</summary>
     private static FabricClient? ResolveTargets(SemanticModelRoleRequest req, Func<FabricClient> makeClient, out List<Target> targets)
@@ -240,46 +312,56 @@ public static class SemanticModelRoleSync
     private static string? NameOf(JsonObject data) =>
         (ItemNames.Truthy(data["displayName"]) ?? ItemNames.Truthy(data["name"]))?.Trim() is { Length: > 0 } name ? name : null;
 
-    private static string DryRunLine(SemanticModelRoleRequest req, ResolvedModel model)
+    private static string DryRunLine(List<RoleChange> changes, ResolvedModel model)
     {
         var where = $"semantic model \"{model.ModelName}\" ({DisplayFormat.FormatGuid(model.ModelId)}) in {model.WorkspaceLabel}";
-        return req.Action switch
-        {
-            XmlaRoleAction.List => $"[dry-run] would list roles on {where}",
-            XmlaRoleAction.MemberAdd => $"[dry-run] would add member \"{req.MemberName}\" to role \"{req.RoleName}\" on {where}",
-            _ => $"[dry-run] would remove member \"{req.MemberName}\" from role \"{req.RoleName}\" on {where}",
-        };
+        return changes.Count == 0
+            ? $"[dry-run] would list roles on {where}"
+            : $"[dry-run] would {string.Join(", then ", changes.Select(c => c.Planned))} on {where}";
     }
 
-    private static void Confirm(SemanticModelRoleRequest req, List<ResolvedModel> models)
+    /// <summary>Names every model and change. Member add / remove keep their original wording.</summary>
+    private static void Confirm(SemanticModelRoleRequest req, List<RoleChange> changes, List<ResolvedModel> models)
     {
-        if (req.Action == XmlaRoleAction.List || req.Silent)
+        if (changes.Count == 0 || req.Silent)
         {
             return;
         }
 
-        var (action, verb, preposition) = req.Action == XmlaRoleAction.MemberAdd ? ("add", "Add", "to") : ("remove", "Remove", "from");
-        var lines = new List<string> { $"About to {action} semantic-model role member(s) via XMLA:" };
-        lines.AddRange(models.Select(model =>
-            $"{verb}: member \"{req.MemberName}\" {preposition} role \"{req.RoleName}\" on semantic model "
-            + $"\"{model.ModelLabel}\" ({DisplayFormat.FormatGuid(model.ModelId)}) in {model.WorkspaceLabel}"));
+        string On(ResolvedModel model) =>
+            $"on semantic model \"{model.ModelLabel}\" ({DisplayFormat.FormatGuid(model.ModelId)}) in {model.WorkspaceLabel}";
+
+        var lines = new List<string>();
+        if (changes is [AddMember or RemoveMember])
+        {
+            var (action, verb, preposition) = req.Action == XmlaRoleAction.MemberAdd ? ("add", "Add", "to") : ("remove", "Remove", "from");
+            lines.Add($"About to {action} semantic-model role member(s) via XMLA:");
+            lines.AddRange(models.Select(model =>
+                $"{verb}: member \"{req.MemberName}\" {preposition} role \"{req.RoleName}\" {On(model)}"));
+        }
+        else
+        {
+            lines.Add("About to change semantic-model roles via XMLA:");
+            lines.AddRange(
+                from model in models
+                from change in changes
+                select $"{Capitalize(change.Planned)} {On(model)}");
+        }
+
         lines.Add("Are you sure?");
         Prompts.ConfirmOrAbort(string.Join('\n', lines), silent: false, getEnv: req.GetEnv);
     }
 
-    /// <summary>The XMLA changes for one command; listing has none.</summary>
-    private static List<RoleChange> Changes(SemanticModelRoleRequest req) => req.Action switch
-    {
-        XmlaRoleAction.List => [],
-        XmlaRoleAction.MemberAdd => [new AddMember(req.RoleName!, req.MemberName!)],
-        XmlaRoleAction.MemberRemove => [new RemoveMember(req.RoleName!, req.MemberName!)],
-        _ => throw new InvalidOperationException($"Unknown role action: {req.Action}"),
-    };
+    private static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     private static int Execute(
-        SemanticModelRoleRequest req, List<ResolvedModel> models, IXmlaRoleClient roleClient, Func<string> getToken, CancellationToken cancel)
+        SemanticModelRoleRequest req,
+        List<RoleChange> changes,
+        List<ResolvedModel> models,
+        IXmlaRoleClient roleClient,
+        Func<string> getToken,
+        CancellationToken cancel)
     {
-        var changes = Changes(req);
         var outcomes = new List<(ResolvedModel Model, XmlaRolesResult? Result, XmlaRolesException? Error)>();
         using (ActivityStatus.Busy(ActivityStatus.StatusDetail(StatusLabel, "acquiring token")))
         {

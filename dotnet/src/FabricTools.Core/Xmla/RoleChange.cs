@@ -13,16 +13,25 @@ public abstract record RoleChange(string Role)
     /// <summary>Result line when the model already matched.</summary>
     public abstract string Unchanged { get; }
 
+    /// <summary>Lower-case plan wording for confirm and dry-run lines, e.g. <c>delete role "Sales" with its members and permissions</c>.</summary>
+    public abstract string Planned { get; }
+
     /// <summary>Spinner stage while the change runs.</summary>
     public virtual string Stage => XmlaStages.ApplyingChanges;
 
+    /// <summary>Result lines quote names in single quotes.</summary>
     protected static string Q(string text) => $"'{text}'";
+
+    /// <summary>Plan lines quote names in double quotes, as the other confirm and dry-run lines do.</summary>
+    protected static string D(string text) => $"\"{text}\"";
 }
 
 /// <summary>Add a role; fails when one with that name exists.</summary>
 public sealed record CreateRole(string Role, string? Description = null, ModelAccess ModelPermission = ModelAccess.Read) : RoleChange(Role)
 {
     public override string Applied => $"Created role {Q(Role)} ({ModelPermission}).";
+
+    public override string Planned => $"create role {D(Role)} with {ModelPermission} permission";
 
     public override string Unchanged => Applied;
 }
@@ -32,6 +41,8 @@ public sealed record DeleteRole(string Role) : RoleChange(Role)
 {
     public override string Applied => $"Deleted role {Q(Role)}.";
 
+    public override string Planned => $"delete role {D(Role)} with its members and permissions";
+
     public override string Unchanged => $"Role {Q(Role)} does not exist.";
 }
 
@@ -39,6 +50,8 @@ public sealed record DeleteRole(string Role) : RoleChange(Role)
 public sealed record RenameRole(string Role, string NewName) : RoleChange(Role)
 {
     public override string Applied => $"Renamed role {Q(Role)} to {Q(NewName)}.";
+
+    public override string Planned => $"rename role {D(Role)} to {D(NewName)}";
 
     public override string Unchanged => $"Role {Q(Role)} is already named {Q(NewName)}.";
 }
@@ -48,6 +61,25 @@ public sealed record SetRoleProperties(string Role, string? Description = null, 
 {
     public override string Applied => $"Updated role {Q(Role)}.";
 
+    public override string Planned
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (Description is not null)
+            {
+                parts.Add(Description.Length == 0 ? "no description" : $"description {D(Description)}");
+            }
+
+            if (ModelPermission is { } access)
+            {
+                parts.Add($"{access} permission");
+            }
+
+            return $"set {string.Join(" and ", parts)} on role {D(Role)}";
+        }
+    }
+
     public override string Unchanged => $"Role {Q(Role)} already has these settings.";
 }
 
@@ -55,6 +87,8 @@ public sealed record SetRoleProperties(string Role, string? Description = null, 
 public sealed record SetTableFilter(string Role, string Table, string Expression) : RoleChange(Role)
 {
     public override string Applied => $"Set filter on {Q(Table)} for role {Q(Role)}.";
+
+    public override string Planned => $"set filter on table {D(Table)} for role {D(Role)} to {Expression}";
 
     public override string Unchanged => $"Role {Q(Role)} already has this filter on {Q(Table)}.";
 }
@@ -64,6 +98,8 @@ public sealed record ClearTableFilter(string Role, string Table) : RoleChange(Ro
 {
     public override string Applied => $"Cleared filter on {Q(Table)} for role {Q(Role)}.";
 
+    public override string Planned => $"clear filter on table {D(Table)} for role {D(Role)}";
+
     public override string Unchanged => $"Role {Q(Role)} has no filter on {Q(Table)}.";
 }
 
@@ -71,6 +107,10 @@ public sealed record ClearTableFilter(string Role, string Table) : RoleChange(Ro
 public sealed record SetTableMetadata(string Role, string Table, MetadataAccess Access) : RoleChange(Role)
 {
     public override string Applied => $"Set {Access} access to {Q(Table)} for role {Q(Role)}.";
+
+    public override string Planned => Access == MetadataAccess.Default
+        ? $"clear object-level security on table {D(Table)} for role {D(Role)}"
+        : $"set {Access} access to table {D(Table)} for role {D(Role)}";
 
     public override string Unchanged => $"Role {Q(Role)} already has {Access} access to {Q(Table)}.";
 }
@@ -80,6 +120,10 @@ public sealed record SetColumnMetadata(string Role, string Table, string Column,
 {
     public override string Applied => $"Set {Access} access to {Q(Table)}[{Column}] for role {Q(Role)}.";
 
+    public override string Planned => Access == MetadataAccess.Default
+        ? $"clear object-level security on column {D(Table)}[{Column}] for role {D(Role)}"
+        : $"set {Access} access to column {D(Table)}[{Column}] for role {D(Role)}";
+
     public override string Unchanged => $"Role {Q(Role)} already has {Access} access to {Q(Table)}[{Column}].";
 }
 
@@ -88,6 +132,8 @@ public sealed record ClearTableSecurity(string Role, string Table) : RoleChange(
 {
     public override string Applied => $"Cleared permissions on {Q(Table)} for role {Q(Role)}.";
 
+    public override string Planned => $"clear the filter and object-level security on table {D(Table)} for role {D(Role)}";
+
     public override string Unchanged => $"Role {Q(Role)} has no permissions on {Q(Table)}.";
 }
 
@@ -95,6 +141,8 @@ public sealed record ClearTableSecurity(string Role, string Table) : RoleChange(
 public sealed record AddMember(string Role, string Member) : RoleChange(Role)
 {
     public override string Applied => $"Added {Q(Member)} to role {Q(Role)}.";
+
+    public override string Planned => $"add member {D(Member)} to role {D(Role)}";
 
     public override string Unchanged => $"Member {Q(Member)} already on role {Q(Role)}.";
 
@@ -105,6 +153,8 @@ public sealed record AddMember(string Role, string Member) : RoleChange(Role)
 public sealed record RemoveMember(string Role, string Member) : RoleChange(Role)
 {
     public override string Applied => $"Removed {Q(Member)} from role {Q(Role)}.";
+
+    public override string Planned => $"remove member {D(Member)} from role {D(Role)}";
 
     public override string Unchanged => $"Member {Q(Member)} not on role {Q(Role)}.";
 

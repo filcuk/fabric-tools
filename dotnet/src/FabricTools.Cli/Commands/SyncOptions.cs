@@ -122,7 +122,7 @@ internal static class SyncOptions
     };
 
     /// <summary>Single text option (last occurrence wins, like Click).</summary>
-    public static Option<string?> Single(string name, string alias, string help) => new(name, alias)
+    public static Option<string?> Single(string name, string? alias, string help) => new(name, alias is null ? [] : [alias])
     {
         Description = help,
         Arity = ArgumentArity.ExactlyOne,
