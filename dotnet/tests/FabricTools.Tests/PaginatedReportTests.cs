@@ -424,6 +424,17 @@ public class PaginatedReportTests
     }
 
     [Fact]
+    public void DryRunDownloadShowsDefaultPath()
+    {
+        var fake = new Fake();
+        using var scope = new ConsoleScope();
+        var code = fake.Run(new SyncRequest { Mode = CommandMode.Download, OriginValues = [$"{WS}:{Report}"], DryRun = true });
+        Assert.Equal(ExitCodes.Ok, code);
+        Assert.Contains("local ok: Sales.rdl (will be created)", Clean(scope.Out.Output), StringComparison.Ordinal);
+        Assert.Equal(0, fake.Exports);
+    }
+
+    [Fact]
     public void DryRunChecksFileAndReportType()
     {
         using var tmp = new TempDir();

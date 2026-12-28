@@ -325,7 +325,7 @@ public sealed class Wizard(
         // Same layout as the commands: download reads from --origin, everything else writes to (or reads) --target.
         var download = _activity == "download";
         var sources = _files.Count > 0 ? _files : _origins;
-        var complete = _targets.Count > 0 && (sources.Count > 0 || (download && !IsDryRun));
+        var complete = _targets.Count > 0 && (sources.Count > 0 || (download && _runMode != DryTargets));
         return new SyncRequest
         {
             Mode = _activity switch

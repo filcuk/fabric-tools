@@ -517,6 +517,36 @@ public class SyncTests
     }
 
     [Fact]
+    public void DryRun_DownloadWithoutPath_ShowsDefaultPath()
+    {
+        using var tmp = new TempDir();
+        var fake = new Fake();
+        var (code, output, _) = Run(
+            fake, Request(CommandMode.Download, null, [$"{WS}:{Item}"], dryRun: true, manifest: tmp.Combine("plan")));
+        Assert.Equal(ExitCodes.Ok, code);
+        Assert.Contains("local ok: NB.ipynb (will be created)", output, StringComparison.Ordinal);
+        Assert.Contains("remote ok: target notebook 'NB'", output, StringComparison.Ordinal);
+        Assert.False(File.Exists("NB.ipynb"));
+        var data = JsonNode.Parse(File.ReadAllText(tmp.Combine("plan.ftdep")))!;
+        Assert.EndsWith("NB.ipynb", data["entries"]![0]!["file"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DryRun_DownloadWithoutPath_MissingItemShowsNoPath()
+    {
+        using var tmp = new TempDir();
+        var fake = new Fake { MissingItems = true };
+        var (code, output, err) = Run(fake, Request(CommandMode.Download, null, [$"{WS}:{Item}"], dryRun: true));
+        Assert.Equal(ExitCodes.User, code);
+        Assert.DoesNotContain("local ok", output, StringComparison.Ordinal);
+        Assert.Contains("remote fail", err, StringComparison.Ordinal);
+
+        // A given path does not depend on the remote name.
+        var (_, given, _) = Run(fake, Request(CommandMode.Download, [tmp.Combine("x")], [$"{WS}:{Item}"], dryRun: true));
+        Assert.Contains("x.ipynb (will be created)", given, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DryRun_WithManifest_WritesFile()
     {
         using var tmp = new TempDir();

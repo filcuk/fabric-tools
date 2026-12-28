@@ -122,6 +122,7 @@ public sealed class InteractiveTests : IDisposable
         Assert.True(run.Request!.DryRun);
         Assert.Equal(["./a.ipynb"], run.Request.TargetValues);
         Assert.NotNull(run.Request.OnSuccess);
+        Assert.NotNull(Run("notebook", "download", "dry_both", Item, "No", "No", "Yes").Request!.OnSuccess);
         Assert.Null(Run("notebook", "download", "dry_targets", Item, "No", "Yes").Request!.OnSuccess);
     }
 
