@@ -267,9 +267,19 @@ public static class SemanticModelRoleSync
         Prompts.ConfirmOrAbort(string.Join('\n', lines), silent: false, getEnv: req.GetEnv);
     }
 
+    /// <summary>The XMLA changes for one command; listing has none.</summary>
+    private static List<RoleChange> Changes(SemanticModelRoleRequest req) => req.Action switch
+    {
+        XmlaRoleAction.List => [],
+        XmlaRoleAction.MemberAdd => [new AddMember(req.RoleName!, req.MemberName!)],
+        XmlaRoleAction.MemberRemove => [new RemoveMember(req.RoleName!, req.MemberName!)],
+        _ => throw new InvalidOperationException($"Unknown role action: {req.Action}"),
+    };
+
     private static int Execute(
         SemanticModelRoleRequest req, List<ResolvedModel> models, IXmlaRoleClient roleClient, Func<string> getToken, CancellationToken cancel)
     {
+        var changes = Changes(req);
         var outcomes = new List<(ResolvedModel Model, XmlaRolesResult? Result, XmlaRolesException? Error)>();
         using (ActivityStatus.Busy(ActivityStatus.StatusDetail(StatusLabel, "acquiring token")))
         {
@@ -285,14 +295,12 @@ public static class SemanticModelRoleSync
                 {
                     var result = XmlaRoles.Invoke(
                         roleClient,
-                        req.Action,
+                        changes,
                         model.WorkspaceId,
                         model.WorkspaceName,
                         model.WorkspaceType,
                         model.ModelName,
                         token,
-                        req.RoleName,
-                        req.MemberName,
                         ShowStage,
                         req.GetEnv,
                         interrupt.Token);

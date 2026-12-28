@@ -15,4 +15,8 @@
     <ProjectReference Include="..\FabricTools.Core\FabricTools.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="FabricTools.Tests" />
+  </ItemGroup>
+
 </Project>

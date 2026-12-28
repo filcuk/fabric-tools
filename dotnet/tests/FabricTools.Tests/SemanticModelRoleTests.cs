@@ -304,6 +304,24 @@ public class SemanticModelRoleTests
             "existing keys keep their place; new keys come after");
     }
 
+    [Theory]
+    [InlineData(XmlaRoleAction.List)]
+    [InlineData(XmlaRoleAction.MemberAdd)]
+    [InlineData(XmlaRoleAction.MemberRemove)]
+    public void EachCommandSendsItsChange(XmlaRoleAction action)
+    {
+        using var scope = new ConsoleScope();
+        var roles = new FakeRoles();
+        Assert.Equal(ExitCodes.Ok, Run(roles, action));
+        RoleChange[] expected = action switch
+        {
+            XmlaRoleAction.MemberAdd => [new AddMember("Readers", "user@contoso.com")],
+            XmlaRoleAction.MemberRemove => [new RemoveMember("Readers", "user@contoso.com")],
+            _ => [],
+        };
+        Assert.Equal(expected, Assert.Single(roles.Requests).Changes);
+    }
+
     [Fact]
     public void LocalEndpointDataSource()
     {
