@@ -525,7 +525,6 @@ document.getElementById("search").addEventListener("input", renderTree);
 function select(path, preset, openSelf = true) {
   for (let i = 1; i < path.length + (openSelf ? 1 : 0); i++) open.add(path.slice(0, i).join(" "));
   state.path = path; state.values = {}; state.args = {};
-  history.replaceState(null, "", "#" + (path.length ? path.join("/") : "@explore"));
   if (preset) {
     for (const [l, v] of preset.opts) state.values[l] = v === undefined ? true : v;
     (preset.args || []).forEach((a, i) => state.args[i] = a);
@@ -869,7 +868,20 @@ function showView(v) {
   if (v === "matrix") renderMatrix();
   if (v === "flags") renderFlags();
   if (v === "hier") renderHier();
-  if (v === "start") { renderStart(); history.replaceState(null, "", location.pathname + location.search); }
+  if (v === "start") renderStart();
+  writeHash();
+}
+// One history entry per navigation (command, tab, issue toggles); restoring from the hash never adds one.
+let restoring = false;
+function writeHash() {
+  if (restoring) return;
+  const view = document.querySelector("nav.tabs button.on")?.dataset.view || "start";
+  const path = state.path.join("/");
+  const flags = (showIssues() ? "!issues" : "") + (showIntended() ? "!intended" : "");
+  const at = view === "start" ? (flags ? "@start" : "") : view !== "explore" || !path ? "@" + view : "";
+  const hash = (view === "start" ? "" : path) + at + flags;
+  const url = hash ? "#" + hash : location.pathname + location.search;
+  if (decodeURIComponent(location.hash.slice(1)) !== hash) history.pushState(null, "", url);
 }
 document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
 const syncIntendedToggle = () => {
@@ -880,20 +892,26 @@ for (const id of ["useShort", "showHidden", "showIssues", "showIntended"]) docum
   syncIntendedToggle();
   renderTree(); renderDetail();
   const v = document.querySelector("nav.tabs button.on").dataset.view; if (v !== "explore") showView(v);
+  writeHash();
 });
 document.getElementById("meta").textContent = document.getElementById("meta").title = `${CLI.version} · app ${CLI.appVersion} · generated ${CLI.generated}`;
 // #notebook/deploy opens a command; @explore / @hier / @matrix / @flags picks a view (no hash = Start);
 // !issues turns the highlight on; !intended also lists intended shared letters.
 const fromHash = () => {
-  const raw = decodeURIComponent(location.hash.slice(1));
-  if (raw.includes("!issues")) document.getElementById("showIssues").checked = true;
-  if (raw.includes("!intended")) document.getElementById("showIntended").checked = true;
-  syncIntendedToggle();
-  const [p, v] = raw.replace("!issues", "").replace("!intended", "").split("@");
-  if (v === "hier") hierExpand("groups");
-  select(p ? p.split("/").filter(Boolean) : []);
-  if (v) showView(v); else if (!p) showView("start");
+  restoring = true;
+  try {
+    const raw = decodeURIComponent(location.hash.slice(1));
+    document.getElementById("showIssues").checked = raw.includes("!issues");
+    document.getElementById("showIntended").checked = raw.includes("!intended");
+    syncIntendedToggle();
+    const [p, v] = raw.replace("!issues", "").replace("!intended", "").split("@");
+    if (v === "hier") hierExpand("groups");
+    select(p ? p.split("/").filter(Boolean) : []);
+    if (v) showView(v); else if (!p) showView("start");
+  } finally { restoring = false; }
 };
+// popstate covers Back / Forward; hashchange covers a hash typed into the address bar.
+window.addEventListener("popstate", fromHash);
 window.addEventListener("hashchange", fromHash);
 fromHash();
 </script>
