@@ -63,9 +63,14 @@ public static class UpdateCheck
                 throw new UpdateCheckException(NoReleases);
             }
 
+            if (RateLimitMessage(response) is { } limited)
+            {
+                throw new UpdateCheckException(limited);
+            }
+
             if ((int)response.StatusCode >= 400)
             {
-                throw new UpdateCheckException($"GitHub API error HTTP {(int)response.StatusCode}: {Head(body)}");
+                throw new UpdateCheckException($"GitHub API error HTTP {(int)response.StatusCode}: {ApiMessage(body)}");
             }
 
             return JsonNode.Parse(body) as JsonArray ?? throw new UpdateCheckException("unexpected GitHub release response shape");
@@ -80,8 +85,61 @@ public static class UpdateCheck
         }
         catch (Exception exc) when (exc is HttpRequestException or IOException)
         {
-            throw new UpdateCheckException($"failed to reach GitHub: {exc.Message}", exc);
+            throw new UpdateCheckException($"failed to reach GitHub: {Describe(exc)}", exc);
         }
+    }
+
+    /// <summary>
+    /// GitHub allows 60 unauthenticated API requests an hour per public IP, so a shared office or VPN address runs out
+    /// (HTTP 403 or 429 with <c>x-ratelimit-remaining: 0</c>).
+    /// </summary>
+    private static string? RateLimitMessage(HttpResponseMessage response)
+    {
+        if ((int)response.StatusCode is not (403 or 429)
+            || Header(response, "x-ratelimit-remaining") != "0")
+        {
+            return null;
+        }
+
+        var message = "GitHub API rate limit reached for this network";
+        return long.TryParse(Header(response, "x-ratelimit-reset"), NumberStyles.None, CultureInfo.InvariantCulture, out var reset)
+            ? $"{message}; resets at {DateTimeOffset.FromUnixTimeSeconds(reset).ToLocalTime():HH:mm}"
+            : message;
+    }
+
+    private static string? Header(HttpResponseMessage response, string name) =>
+        response.Headers.TryGetValues(name, out var values) ? values.FirstOrDefault()?.Trim() : null;
+
+    /// <summary>The <c>message</c> of a GitHub JSON error body, else the start of the body.</summary>
+    private static string ApiMessage(string body)
+    {
+        try
+        {
+            if (JsonNode.Parse(body) is JsonObject json && Text(json["message"]) is { } message)
+            {
+                return message;
+            }
+        }
+        catch (JsonException)
+        {
+            // Not JSON (e.g. a proxy error page): fall through to the raw text.
+        }
+
+        return Head(body.Trim());
+    }
+
+    /// <summary>The exception message plus the innermost cause (TLS / socket errors hide the useful part there).</summary>
+    private static string Describe(Exception exc)
+    {
+        var inner = exc;
+        while (inner.InnerException is not null)
+        {
+            inner = inner.InnerException;
+        }
+
+        return ReferenceEquals(inner, exc) || exc.Message.Contains(inner.Message, StringComparison.Ordinal)
+            ? exc.Message
+            : $"{exc.Message} ({inner.Message})";
     }
 
     /// <summary>Highest non-draft release, ignoring pre-releases and tags that are not versions (e.g. <c>latest</c>).</summary>
