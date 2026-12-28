@@ -101,6 +101,9 @@ internal static class SyncOptions
 
     public static readonly string NoWaitHelp = OptionHelp("Return once the service accepts each job; do not wait for it to finish.");
 
+    public static readonly string JobWatchHelp = OptionHelp(
+        "Watch only this run (id from history or --no-wait); needs exactly one target. Default: every run in progress.");
+
     public static readonly string LimitHistoryHelp = OptionHelp("Most recent runs to list per item.");
 
     /// <summary>Repeatable text option: one value per occurrence (<c>-t a -t b</c>), like Click <c>multiple=True</c>.</summary>

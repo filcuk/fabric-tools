@@ -14,6 +14,12 @@ public sealed record ItemJobRun(
     DateTimeOffset? End,
     string? Error)
 {
+    private static readonly HashSet<string> FinishedStatuses =
+        new(StringComparer.Ordinal) { "Completed", "Failed", "Cancelled", "Canceled", "Deduped", "Disabled", "TimedOut" };
+
+    /// <summary>Queued or running. The services may add statuses, so an unfamiliar one is active until it has an end time.</summary>
+    public bool IsActive => Status is "InProgress" or "NotStarted" || (End is null && !FinishedStatuses.Contains(Status));
+
     /// <summary>Fabric job instance (<c>…/jobs/instances</c>).</summary>
     public static ItemJobRun FromJobInstance(JsonObject payload)
     {

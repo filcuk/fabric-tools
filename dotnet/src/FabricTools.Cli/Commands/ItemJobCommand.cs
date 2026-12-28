@@ -70,4 +70,21 @@ internal static class ItemJobCommand
             makePowerBi?.Invoke()));
         return command;
     }
+
+    /// <summary><c>watch</c>: wait for runs that are already going.</summary>
+    public static Command BuildWatch(ItemJobSpec spec, Func<Func<FabricClient>?> makeClient, Func<Func<PowerBiClient>?>? makePowerBi = null)
+    {
+        var target = Target(TargetJobHelp);
+        var manifest = Manifest(ManifestJobHelp);
+        var filter = Filter(FilterJobHelp);
+        var job = Single("--job", "-j", JobWatchHelp);
+        var command = new Command("watch", $"Wait for {spec.Label} {spec.Verb}(s) already in progress; starts nothing.") { target, manifest, filter, job };
+        command.SetAction(parse => ItemJobWatch.RunWatchCommand(
+            spec,
+            new ItemJobSelection(Values(parse, target), parse.GetValue(manifest), parse.GetValue(filter)),
+            parse.GetValue(job),
+            makeClient(),
+            makePowerBi?.Invoke()));
+        return command;
+    }
 }

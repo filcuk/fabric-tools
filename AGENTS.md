@@ -6,7 +6,7 @@ Human contributor setup (build, test, release) is in [DEVELOPMENT.md](DEVELOPMEN
 
 ## Project goal
 
-`fabric-tools` is a Windows CLI (.NET 10, single `.exe`) for Microsoft Fabric artifacts. Current scope: notebook sync (download/deploy/compare/delete), Dataflow Gen2 sync via Fabric (`dataflow`), Dataflow Gen1 sync via Power BI (`dataflow-gen1`; create-only deploy), DataPipeline sync (`pipeline`), User Data Function sync (`udf`), Environment sync (`environment`), Variable Library sync (`variable-library`), Org App sync (`org-app`), semantic model sync (`semantic-model`; RLS role members via XMLA), report sync (`report`; joins a packable model by default), paginated report sync (`paginated-report`; `.rdl` via Power BI), on-demand run/refresh (`notebook run`, `pipeline run`, `dataflow refresh`, `semantic-model refresh`) with `status` / `history` for the same kinds, and read-only `inspect` (list/get workspaces and items).
+`fabric-tools` is a Windows CLI (.NET 10, single `.exe`) for Microsoft Fabric artifacts. Current scope: notebook sync (download/deploy/compare/delete), Dataflow Gen2 sync via Fabric (`dataflow`), Dataflow Gen1 sync via Power BI (`dataflow-gen1`; create-only deploy), DataPipeline sync (`pipeline`), User Data Function sync (`udf`), Environment sync (`environment`), Variable Library sync (`variable-library`), Org App sync (`org-app`), semantic model sync (`semantic-model`; RLS role members via XMLA), report sync (`report`; joins a packable model by default), paginated report sync (`paginated-report`; `.rdl` via Power BI), on-demand run/refresh (`notebook run`, `pipeline run`, `dataflow refresh`, `semantic-model refresh`) with `status` / `history` / `watch` for the same kinds, and read-only `inspect` (list/get workspaces and items).
 
 It replaced a Python CLI (last release 0.7.0). Names starting with `Py` and some odd-looking rules exist to keep its output and file formats; behaviour that differs is listed in [BREAKING.md](BREAKING.md).
 
@@ -17,7 +17,7 @@ It replaced a Python CLI (last release 0.7.0). Names starting with `Py` and some
   - `InteractiveMode.cs` — starts the wizard
   - `Commands/` — one file per group: kind sync (`<Kind>Command`), `InspectCommand`, `PackCommand`, `ManifestCommand`, `EnvCommand`, `SetupCommand`, hidden `DebugCommand`
     - `SyncOptions.cs` — shared help strings + option factories (`Origin`, `Target`, `Manifest`, `Silent`, `DryRun`, `Name`, `Remap`, `Filter`, …)
-    - `ItemJobCommand.cs` — shared by the run / refresh / status / history subcommands
+    - `ItemJobCommand.cs` — shared by the run / refresh / status / history / watch subcommands
   - `Help/` — `HelpRenderer` (panels, `WithShortHelp`, shown defaults), `HelpProse` (help highlighting, `[metavar]` spans)
 - `dotnet/src/FabricTools.Core/` — everything else; targets plain `net10.0`, Windows-only code sits behind interfaces in `Platform/`
   - `Sync/` — **orchestration API** shared by CLI, interactive and pack
@@ -25,7 +25,7 @@ It replaced a Python CLI (last release 0.7.0). Names starting with `Py` and some
     - `SyncCommon.cs` — auth/readonly exits, input resolving, `workspaceId:*` expansion, remap pairing, manifest rewrite, result printing
     - `Kinds/<Kind>Sync.cs` — thin facades that build a `KindSpec` (exception: `SemanticModelRoleSync` is a custom XMLA runner)
     - `ItemJobRunner.cs` + `Kinds/ItemJobSpecs.cs` — run / refresh (remote-only: delete-style targets, confirm, start, wait or `--no-wait`)
-    - `ItemJobTargets.cs` = shared target resolving and error handling; `ItemJobHistory.cs` = `status` / `history`; `ItemJobRun.cs` = one run, normalized from Fabric or Power BI
+    - `ItemJobTargets.cs` = shared target resolving and error handling; `ItemJobHistory.cs` = `status` / `history`; `ItemJobWatch.cs` = `watch` (same wait loop as run / refresh, `ItemJobRunner.RunSteps`); `ItemJobRun.cs` = one run, normalized from Fabric or Power BI
     - `PackRunner.cs` — `pack`: validates the whole pack, then runs ordered kind groups; created ids are saved after each deploy group
     - `KindRunners.cs` — kind name → runner (pack, interactive)
     - Fabric kinds: `FabricConfirm` (download paths, prompts), `FabricDryRun`, `TextCompare`, `RemoteChecks`; Power BI-only kinds: `PowerBiItemKind`, `PowerBiNames`, `PowerBiConfirm`, `PowerBiDryRun`, `PowerBiCompare`
@@ -119,6 +119,7 @@ When adding a new syncable Fabric / Power BI artifact kind, wire it end-to-end i
 - Targets run sequentially; each failure gets an Error panel, the rest still run, exit `2` if any failed. Ctrl+C while waiting prints a Warning that the job continues in the service (with its id)
 - Fabric kinds use Job Scheduler `POST .../items/{id}/jobs/{jobType}/instances` and poll the job instance (`Completed` / `Failed` / `Cancelled` / `Deduped`); semantic model uses Power BI dataset refresh (see kind sections)
 - `<kind> status` (latest run per item) and `<kind> history` (`--limit` / `-l`, default 10, per item): same targets, read-only (allowed under `FABRIC_TOOLS_READONLY`), no confirm. Columns `NAME STATUS TYPE TRIGGER STARTED DURATION JOB`, then `TARGET` (status) and `ERROR` (when any row has one); full ids, local times, never wrapped. An item without runs shows `never run`. Exit `0` whatever the runs' outcome, `2` when a lookup failed (the rest still print)
+- `<kind> watch`: waits for every run in progress of each target, or for `--job` / `-j` `<id>` (GUID, exactly one target; a finished run reports its result at once). Read-only, never starts a job. Nothing in progress → Warning, exit `0`; unknown id → error, exit `1`; exit `2` if any watched run failed. After `--no-wait`, run / refresh prints the matching `watch` command (dim, stderr)
 - History sources: Fabric `GET .../items/{id}/jobs/instances` (all job types; about 100 completed runs kept per item), Power BI `GET .../datasets/{id}/refreshes` (needs write permission on the model; `Unknown` without an end time shows as `InProgress`). Neither documents its order, so runs are sorted by start time
 - No job parameters, enhanced refresh, cancel, pack, or interactive support yet
 

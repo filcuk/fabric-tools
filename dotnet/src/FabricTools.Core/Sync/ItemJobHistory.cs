@@ -87,7 +87,7 @@ public static class ItemJobHistory
         });
 
     /// <summary>Runs of one item, newest first (Power BI for semantic models, Job Scheduler for the rest).</summary>
-    private static List<ItemJobRun> ListRuns(FabricClient client, PowerBiClient? powerBi, JobTarget target, int limit)
+    internal static List<ItemJobRun> ListRuns(FabricClient client, PowerBiClient? powerBi, JobTarget target, int limit = DefaultLimit)
     {
         var (workspaceId, itemId) = (target.Target.WorkspaceId, target.Target.ItemId!);
         return ItemJobRun.NewestFirst(powerBi is null

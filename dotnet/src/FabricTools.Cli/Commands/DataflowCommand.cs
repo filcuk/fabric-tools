@@ -29,6 +29,7 @@ internal static class DataflowCommand
             ItemJobSpecs.DataflowRefresh, "Refresh Dataflow Gen2 item(s), applying saved changes first if needed.", () => MakeClient, () => GetEnv));
         dataflow.Subcommands.Add(ItemJobCommand.BuildStatus(ItemJobSpecs.DataflowRefresh, () => MakeClient));
         dataflow.Subcommands.Add(ItemJobCommand.BuildHistory(ItemJobSpecs.DataflowRefresh, () => MakeClient));
+        dataflow.Subcommands.Add(ItemJobCommand.BuildWatch(ItemJobSpecs.DataflowRefresh, () => MakeClient));
         CliApp.ShowHelpWhenBare(dataflow);
         return dataflow;
     }

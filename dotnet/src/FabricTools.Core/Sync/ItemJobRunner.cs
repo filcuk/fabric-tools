@@ -52,6 +52,12 @@ public sealed class ItemJobRequest
 }
 
 /// <summary>
+/// One job to follow. <see cref="Begin"/> starts it, or for an <see cref="Attached"/> one (<c>watch</c>) only names the run; it
+/// gets the spinner-detail callback and returns the job id and the call that waits.
+/// </summary>
+internal sealed record JobStep(JobTarget Target, Func<Action<string>, (string? JobId, Action<CancellationToken> Wait)> Begin, bool Attached = false);
+
+/// <summary>
 /// Remote-only run / refresh (mirrors <c>run_item_job_command</c>). Targets resolve like delete; manifests are never rewritten.
 /// </summary>
 public static class ItemJobRunner
@@ -116,33 +122,45 @@ public static class ItemJobRunner
             Panels.Info($"Waiting for each {spec.Label} {spec.Verb} to finish. Skip waiting with --no-wait / -w.");
         }
 
+        return RunSteps(
+            spec, [.. targets.Select(target => new JobStep(target, report => Start(spec, client, powerBi, target.Target, report)))], noWait, cancel);
+    }
+
+    /// <summary>Begin and (unless <paramref name="noWait"/>) wait for each step in order; false when any failed.</summary>
+    internal static bool RunSteps(ItemJobSpec spec, IReadOnlyList<JobStep> steps, bool noWait, CancellationToken cancel)
+    {
+        var startedIds = new List<(JobTarget Target, string? JobId)>();
         using var interrupt = new InterruptScope(cancel);
         var ok = true;
-        for (var i = 0; i < targets.Count; i++)
+        for (var i = 0; i < steps.Count; i++)
         {
             if (interrupt.Token.IsCancellationRequested)
             {
                 throw SyncCommon.ExitWarn(Panels.AbortMessage);
             }
 
-            var target = targets[i];
-            var step = i + 1;
+            var step = steps[i];
+            var target = step.Target;
+            var number = i + 1;
             string Line(string action, string? detail = null)
             {
                 var text = ActivityStatus.StatusDetail(spec.Noun, action, target.Name, detail);
-                return targets.Count > 1 ? ActivityStatus.ProgressMessage(step, targets.Count, text) : text;
+                return steps.Count > 1 ? ActivityStatus.ProgressMessage(number, steps.Count, text) : text;
             }
 
             string? jobId = null;
+
+            // One item can have several watched runs, so tell them apart.
+            string RunSuffix() => step.Attached ? $" · job {jobId}" : string.Empty;
             var started = false;
             string? done = null;
             string? failure = null;
             try
             {
-                using (ActivityStatus.Busy(Line($"starting {spec.Verb}")))
+                using (ActivityStatus.Busy(Line(step.Attached ? spec.Progressive : $"starting {spec.Verb}")))
                 {
                     // Not cancelled mid-request: the service may already have accepted it, and the id would be lost.
-                    (jobId, var wait) = Start(spec, client, powerBi, target.Target, detail => ActivityStatus.Update(Line(spec.Progressive, detail)));
+                    (jobId, var wait) = step.Begin(detail => ActivityStatus.Update(Line(spec.Progressive, detail)));
                     started = true;
                     if (!noWait)
                     {
@@ -153,7 +171,7 @@ public static class ItemJobRunner
 
                 done = noWait
                     ? $"{spec.Verb} started {target.Where} · job {jobId ?? "(unknown)"}"
-                    : $"{spec.Verb} completed {target.Where}";
+                    : $"{spec.Verb} completed {target.Where}{RunSuffix()}";
             }
             catch (OperationCanceledException) when (started && interrupt.Token.IsCancellationRequested)
             {
@@ -163,7 +181,7 @@ public static class ItemJobRunner
             }
             catch (Exception exc) when (exc is ApiException || (!started && NeverSent(exc)))
             {
-                failure = $"{spec.Verb} failed {target.Where}: {exc.Message}";
+                failure = $"{spec.Verb} failed {target.Where}{RunSuffix()}: {exc.Message}";
             }
             catch (Exception exc) when (exc is HttpRequestException or IOException or OperationCanceledException)
             {
@@ -181,10 +199,30 @@ public static class ItemJobRunner
             else
             {
                 Echo.Line(done!, Palette.Ok);
+                startedIds.Add((target, jobId));
             }
         }
 
+        if (noWait)
+        {
+            PrintWatchHint(spec, startedIds);
+        }
+
         return ok;
+    }
+
+    /// <summary>How to follow jobs left running; on stderr and unwrapped, so the command can be copied.</summary>
+    private static void PrintWatchHint(ItemJobSpec spec, List<(JobTarget Target, string? JobId)> started)
+    {
+        if (started is [var (target, jobId)] && jobId is not null && DisplayFormat.IsGuid(jobId))
+        {
+            Echo.Line(
+                $"Follow it with: fabric-tools {spec.Noun} watch -t {target.Target.WorkspaceId}:{target.Target.ItemId} -j {jobId}", Palette.Dim, err: true);
+        }
+        else if (started.Count > 1)
+        {
+            Echo.Line($"Follow them with fabric-tools {spec.Noun} watch and the same targets.", Palette.Dim, err: true);
+        }
     }
 
     /// <summary>The connection was never made, so the service cannot have accepted the job.</summary>
@@ -208,7 +246,7 @@ public static class ItemJobRunner
     }
 
     /// <summary>Wrap <see cref="ItemJobSpec.Progress"/> so a failed progress lookup never fails the wait.</summary>
-    private static Action<JsonObject>? ProgressHook(
+    internal static Action<JsonObject>? ProgressHook(
         ItemJobSpec spec, FabricClient client, Target target, ItemJobStart job, Action<string> report)
     {
         if (spec.Progress is null)

@@ -323,6 +323,39 @@ public sealed class PowerBiClient : IServiceClient
         }
     }
 
+    /// <summary>
+    /// History entry with <paramref name="requestId"/>, or null. A refresh that was only just accepted may not be listed yet,
+    /// so look a few times.
+    /// </summary>
+    public JsonObject? FindDatasetRefresh(string groupId, string datasetId, string requestId, int attempts = 3)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var entry = ListDatasetRefreshes(groupId, datasetId, top: null)
+                .FirstOrDefault(e => string.Equals(e.Text("requestId"), requestId, StringComparison.OrdinalIgnoreCase));
+            if (entry is not null || attempt >= attempts)
+            {
+                return entry;
+            }
+
+            RestTransport.Pause(RefreshPollSeconds, _sleep);
+        }
+    }
+
+    /// <summary>Raise unless a refresh that has ended is <c>Completed</c>.</summary>
+    public static void CheckFinishedRefresh(JsonObject entry)
+    {
+        var status = entry.Str("status");
+        if (status == "Completed")
+        {
+            return;
+        }
+
+        throw status is not null && RefreshFailedStatuses.Contains(status)
+            ? RefreshFailure(entry, status)
+            : new PowerBiApiException("Semantic model refresh ended in an unknown state", details: entry);
+    }
+
     /// <summary>GET /groups/{groupId}/imports/{importId}.</summary>
     public JsonObject GetImport(string groupId, string importId) =>
         GetObject($"/groups/{groupId}/imports/{importId}", "Unexpected empty import response");

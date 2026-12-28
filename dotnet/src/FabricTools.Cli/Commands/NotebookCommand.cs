@@ -30,6 +30,7 @@ internal static class NotebookCommand
             ItemJobSpecs.NotebookRun, "Run notebook(s) on demand; waits for completion unless --no-wait.", () => MakeClient, () => GetEnv));
         notebook.Subcommands.Add(ItemJobCommand.BuildStatus(ItemJobSpecs.NotebookRun, () => MakeClient));
         notebook.Subcommands.Add(ItemJobCommand.BuildHistory(ItemJobSpecs.NotebookRun, () => MakeClient));
+        notebook.Subcommands.Add(ItemJobCommand.BuildWatch(ItemJobSpecs.NotebookRun, () => MakeClient));
         CliApp.ShowHelpWhenBare(notebook);
         return notebook;
     }

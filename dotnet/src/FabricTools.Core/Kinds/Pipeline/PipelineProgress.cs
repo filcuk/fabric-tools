@@ -60,7 +60,7 @@ public static class PipelineProgress
         var names = payloads.TryGetValue(PipelineDefinition.ContentPart, out var bytes) && bytes.Length > 0
             ? TopLevelActivityNames(JsonNode.Parse(bytes))
             : [];
-        var updatedAfter = IsoUtc(DateTime.UtcNow - WindowLead);
+        var updatedAfter = IsoUtc((job.StartedAt?.UtcDateTime ?? DateTime.UtcNow) - WindowLead);
         return () => Describe(
             names,
             client.QueryPipelineActivityRuns(target.WorkspaceId, job.JobInstanceId, updatedAfter, IsoUtc(DateTime.UtcNow + WindowTail)));
