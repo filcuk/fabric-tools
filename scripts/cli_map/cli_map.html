@@ -95,9 +95,17 @@
   /* The label wrapper, not the th, is positioned so every header background paints beneath every rotated label. */
   .matrix th.rot { vertical-align: bottom; padding: 0; }
   .matrix th.rot > div { position: relative; height: 118px; }
-  .matrix th.rot span { position: absolute; left: 50%; bottom: 4px; transform-origin: 0 100%; transform: rotate(-45deg);
+  .matrix th.rot span { position: absolute; z-index: 1; left: 50%; bottom: 4px; transform-origin: 0 100%; transform: rotate(-45deg);
     white-space: nowrap; color: #aeb3bd; font-weight: normal; }
   .matrix th.rot.col-hl span { color: var(--accent); }
+  /* In the rotated header the column highlight bends with the label: straight up to where the label's centre line crosses the
+     column centre (--bend; the label sits above its 4px baseline), then a band skewed 45° along the label. */
+  .matrix th.rot > div { --bend: 15px; }
+  .matrix th.rot > div::before, .matrix th.rot > div::after { content: ""; position: absolute; left: 0; right: 0; pointer-events: none; }
+  .matrix th.rot > div::before { top: 0; bottom: var(--bend); transform-origin: 0 100%; transform: skewX(-45deg); }
+  .matrix th.rot > div::after { bottom: 0; height: var(--bend); }
+  .matrix th.rot.col-hl { background: var(--bg); }
+  .matrix th.rot.col-hl > div::before, .matrix th.rot.col-hl > div::after { background: #1f232b; }
   .matrix th.head { vertical-align: bottom; color: var(--dim); }
   .matrix tr.cnt th { font-size: 10px; color: var(--dim); font-weight: normal; }
   .matrix td.y { color: var(--ok); } .matrix td.r { color: var(--err); } .matrix td.nos { color: var(--warn); }
