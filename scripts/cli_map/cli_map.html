@@ -113,7 +113,7 @@
   .cmdlist { color: var(--dim); font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; }
   .cmdlist a { color: var(--dim); cursor: pointer; } .cmdlist a:hover { color: var(--accent); }
 
-  /* inconsistencies */
+  /* issues */
   .badge { color: var(--bg); background: var(--warn); border-radius: 8px; font-size: 10px; padding: 0 5px; font-weight: 600; }
   tr.issue td { background: rgba(229, 185, 78, .08); }
   .why { color: var(--warn); font-size: 12px; margin-top: 2px; }
@@ -197,8 +197,8 @@
     <button data-view="matrix">Flag matrix</button>
     <button data-view="flags">Short letters</button>
   </nav>
-  <label class="toggle" title="Highlight short-letter clashes, missing shorts and options most same-verb commands have; filters the tree and matrix to affected commands"><input type="checkbox" id="showIssues"> <span style="color:var(--warn)">inconsistencies</span></label>
-  <label class="toggle off" id="intendedToggle" title="With inconsistencies on, also list commands whose only finding is an intended shared letter (blue)"><input type="checkbox" id="showIntended" disabled> <span style="color:var(--accent)">intended</span></label>
+  <label class="toggle" title="Highlight short-letter clashes, missing shorts and options most same-verb commands have; filters the tree and matrix to affected commands"><input type="checkbox" id="showIssues"> <span style="color:var(--warn)">issues</span></label>
+  <label class="toggle off" id="intendedToggle" title="With issues on, also list commands whose only finding is an intended shared letter (blue)"><input type="checkbox" id="showIntended" disabled> <span style="color:var(--accent)">intended</span></label>
   <label class="toggle"><input type="checkbox" id="useShort" checked> short flags</label>
   <label class="toggle"><input type="checkbox" id="showHidden"> hidden</label>
 </header>
@@ -245,7 +245,7 @@ const showHidden = () => document.getElementById("showHidden").checked;
 const showIssues = () => document.getElementById("showIssues").checked;
 const showIntended = () => showIssues() && document.getElementById("showIntended").checked;
 
-// ---------- inconsistencies ----------
+// ---------- issues ----------
 // Groups whose commands are deliberately shaped differently from the per-kind verbs (left out of the peer check).
 const PEER_SKIP = new Set(["pack", "inspect", "manifest", "setup", "env", "debug"]);
 const PEER_SHARE = 0.6; // an option most same-verb commands have (≥ 60%) is a gap where it is missing
@@ -254,6 +254,8 @@ const PEER_SHARE = 0.6; // an option most same-verb commands have (≥ 60%) is a
 const ALLOWED_SHARED = {
   "-i": { why: "include (scope) modifiers", longs: ["--include-schedules", "--include-outputs", "--interactive"] },
   "-e": { why: "exclude the paired model / report", longs: ["--exclude-model", "--exclude-report"] },
+  "-r": { why: "never on the same command (deploy vs role member)", longs: ["--remap", "--role"] },
+  "-c": { why: "never on the same command (notebook deploy vs setup update)", longs: ["--cells", "--check"] },
 };
 
 /** Per-command issues ({cmd: [{long, type, msg}]}), the global list and the letter / long indexes. */
@@ -619,7 +621,7 @@ function renderMatrix() {
   const shortsOf = l => new Set(ls.flatMap(({ n }) => n.options.filter(o => o.long === l).map(o => o.short || "")));
   const iss = showIssues();
   let h = `<div class="legend">Rows: every runnable command. Cell shows the short alias used there; <b class="tok-arg">—</b> = option exists without a short alias where others have one; <span style="color:var(--err)">R</span> = required. Columns sorted by how often the flag appears. Click a command to open it.
-    ${iss ? `<br><span style="color:var(--warn)">Inconsistencies on:</span> only affected commands; outlined cells have an issue (hover for why), <span style="color:var(--accent)">blue</span> = intended shared letter; <span style="color:var(--warn)">?</span> = most same-verb commands have this option.` : ""}</div>`;
+    ${iss ? `<br><span style="color:var(--warn)">Issues on:</span> only affected commands; outlined cells have an issue (hover for why), <span style="color:var(--accent)">blue</span> = intended shared letter; <span style="color:var(--warn)">?</span> = most same-verb commands have this option.` : ""}</div>`;
   h += `<table class="matrix"><thead><tr><th class="head" rowspan="2">command</th>${cols.map(c => `<th class="rot"><div><span>${esc(c)}</span></div></th>`).join("")}</tr>
     <tr class="cnt">${cols.map(c => `<th title="used by ${count[c]} commands">${count[c]}</th>`).join("")}</tr></thead><tbody>`;
   for (const { n, p } of ls) {
@@ -676,7 +678,7 @@ function renderFlags() {
     const items = global.filter(i => i.type === type);
     if (items.length) h += `<h3>${title} (${items.length})</h3><ul class="issues">${items.map(i => `<li>${i.html}</li>`).join("")}</ul>`;
   }
-  if (!global.some(i => i.type !== "allowed")) h += `<h3>Possible inconsistencies</h3><ul class="issues"><li>None found.</li></ul>`;
+  if (!global.some(i => i.type !== "allowed")) h += `<h3>Possible issues</h3><ul class="issues"><li>None found.</li></ul>`;
   h += `<div class="legend">Same-verb check skips ${[...PEER_SKIP].join(", ")} and flags an option present on ≥ ${PEER_SHARE * 100}% of a verb's commands.</div>`;
   h += `<h3>Short letters in use</h3><table><tr><th>Short</th><th>Long</th><th>Commands</th></tr>`;
   const letters = Object.keys(byShort).sort((a, b) => a.localeCompare(b));

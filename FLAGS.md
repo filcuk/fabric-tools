@@ -29,7 +29,7 @@ What `--origin` / `--target` / `--filter` mean in each mode is in the
 
 ## Intended shared letters
 
-### `-i` (include / exclude family)
+### `-i` (include family)
 
 `-i` is shared by `--include-schedules`, `--include-outputs` and the root
 `--interactive`, on different commands. That is intentional: the `include-*` flags
@@ -41,6 +41,16 @@ The inspect type filter is **`--artifact` / `-a`**, not `-i`.
 `-e` is shared by `--exclude-model` (`report`, `pack`: skip the joined semantic
 model) and `--exclude-report` (`semantic-model deploy`: skip the packaged report).
 Both drop the paired item from the sync scope.
+
+### `-r` and `-c` (unrelated, never together)
+
+Each word gets its own initial, and no command has both flags of a pair:
+
+- `-r`: `--remap` (deploy commands, `pack deploy`) and `--role`
+  (`semantic-model role member add|remove`)
+- `-c`: `--cells` (`notebook deploy`) and `--check` (`setup update`)
+
+If a command ever needs both flags of a pair, one of them must change.
 
 ## Deliberately without a short, or unusual
 
