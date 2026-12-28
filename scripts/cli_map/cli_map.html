@@ -25,7 +25,8 @@
 
   /* tree */
   aside { width: 300px; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-  aside input { margin: 8px; padding: 6px 8px; background: var(--code); border: 1px solid var(--line); color: var(--text); border-radius: 4px; }
+  aside input { margin: 8px 8px 4px; padding: 6px 8px; background: var(--code); border: 1px solid var(--line); color: var(--text); border-radius: 4px; }
+  .treetools { display: flex; gap: 4px; padding: 0 8px 6px; }
   #tree { overflow: auto; flex: 1; padding: 0 0 16px; }
   .node { padding: 2px 8px 2px calc(8px + var(--depth) * 16px); cursor: pointer; white-space: nowrap; display: flex; gap: 6px; align-items: baseline; }
   .node:hover { background: #222631; }
@@ -148,6 +149,7 @@
   <div class="view on" id="view-explore">
     <aside>
       <input id="search" placeholder="Filter commands / flags (e.g. remap, -i)">
+      <div class="treetools"><button class="small" data-t="expand">Expand all</button><button class="small" data-t="collapse">Collapse all</button></div>
       <div id="tree"></div>
     </aside>
     <section class="detail" id="detail"></section>
@@ -417,17 +419,27 @@ function renderTree() {
   rec(CLI, []);
   el.innerHTML = rows.join("");
 }
+// Chevron toggles without selecting; a row opens and selects its group, or toggles it when already selected.
 document.getElementById("tree").addEventListener("click", e => {
   const row = e.target.closest(".node"); if (!row) return;
   const k = row.dataset.path, p = k ? k.split(" ") : [];
-  if (nodeAt(p).subcommands.length && k) { if (open.has(k) && k === state.path.join(" ")) open.delete(k); else open.add(k); }
-  select(p);
+  const group = k && nodeAt(p).subcommands.length;
+  if (group && e.target.closest(".tw")) { if (open.has(k)) open.delete(k); else open.add(k); return renderTree(); }
+  if (group) { if (k === state.path.join(" ") && open.has(k)) open.delete(k); else open.add(k); }
+  select(p, undefined, false);
+});
+document.querySelector(".treetools").addEventListener("click", e => {
+  const t = e.target.dataset.t; if (!t) return;
+  open.clear(); open.add("");
+  if (t === "expand") walk(CLI, [], (n, p) => { if (p.length && n.subcommands.length) open.add(p.join(" ")); });
+  renderTree();
 });
 document.getElementById("search").addEventListener("input", renderTree);
 
 // ---------- detail ----------
-function select(path, preset) {
-  for (let i = 1; i <= path.length; i++) open.add(path.slice(0, i).join(" "));
+// Opens the ancestors (and the command itself unless openSelf is false) so the selection is visible.
+function select(path, preset, openSelf = true) {
+  for (let i = 1; i < path.length + (openSelf ? 1 : 0); i++) open.add(path.slice(0, i).join(" "));
   state.path = path; state.values = {}; state.args = {};
   history.replaceState(null, "", "#" + path.join("/"));
   if (preset) {
