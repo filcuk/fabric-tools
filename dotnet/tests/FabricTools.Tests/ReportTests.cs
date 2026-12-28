@@ -628,7 +628,8 @@ public class ReportTests
             makeClient: () => fresh.Client,
             makePowerBi: fresh.PowerBi);
         Assert.NotEqual(ExitCodes.Ok, code);
-        var all = Echo.StripAnsi(scope.Out.Output + scope.Err.Output);
+        // The panel wraps at a point that depends on the length of the temp path.
+        var all = string.Join(' ', Clean(scope.Err.Output).Split([' ', '\n', '│'], StringSplitOptions.RemoveEmptyEntries));
         Assert.Contains("local fail: ", all, StringComparison.Ordinal);
         Assert.Contains("— file not found", all, StringComparison.Ordinal);
     }
