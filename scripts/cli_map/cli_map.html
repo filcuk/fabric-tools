@@ -90,6 +90,44 @@
   .issues .k { color: var(--warn); }
   .cmdlist { color: var(--dim); font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; }
   .cmdlist a { color: var(--dim); cursor: pointer; } .cmdlist a:hover { color: var(--accent); }
+
+  /* inconsistencies */
+  .badge { color: var(--bg); background: var(--warn); border-radius: 8px; font-size: 10px; padding: 0 5px; font-weight: 600; }
+  tr.issue td { background: rgba(229, 185, 78, .08); }
+  .why { color: var(--warn); font-size: 12px; margin-top: 2px; }
+  .gaps { border: 1px solid #6b5826; background: rgba(229, 185, 78, .06); border-radius: 6px; padding: 6px 10px; margin-top: 8px; font-size: 13px; }
+  .gaps code { color: var(--warn); }
+  .matrix td.iss { outline: 1px solid var(--warn); outline-offset: -2px; }
+  .matrix td.gap { color: var(--warn); }
+
+  /* hierarchy */
+  .htools { display: flex; gap: 8px; margin-bottom: 16px; align-items: center; }
+  .htools .legend { margin: 0 0 0 8px; }
+  .h, .h ul { list-style: none; margin: 0; padding: 0; }
+  .h li { display: flex; align-items: center; position: relative; }
+  .h ul { display: flex; flex-direction: column; padding-left: 20px; position: relative; }
+  .h ul::before { content: ""; position: absolute; left: 0; top: 50%; width: 20px; border-top: 1px solid #3a414d; }
+  .h ul > li { padding: 3px 0 3px 18px; }
+  .h ul > li::before { content: ""; position: absolute; left: 0; top: 50%; width: 18px; border-top: 1px solid #3a414d; }
+  .h ul > li::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid #3a414d; }
+  .h ul > li:first-child::after { top: 50%; }
+  .h ul > li:last-child::after { bottom: 50%; }
+  .h ul > li:only-child::after { display: none; }
+  .hn { border: 1px solid var(--line); background: var(--panel); border-radius: 5px; padding: 3px 8px; cursor: pointer; white-space: nowrap;
+        font-family: "Cascadia Code", Consolas, monospace; font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .hn:hover { border-color: var(--accent); }
+  .hn.grp { color: var(--text); font-weight: 600; }
+  .hn.leaf { color: var(--accent); }
+  .hn.hid { color: var(--dim); font-style: italic; }
+  .hn.has-iss { border-color: var(--warn); }
+  .hn .cnt { color: var(--dim); font-size: 11px; font-weight: normal; }
+  .hn .go { color: var(--dim); font-size: 11px; padding-left: 4px; border-left: 1px solid var(--line); }
+  .hn .go:hover { color: var(--accent); }
+  .hopt { font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; white-space: nowrap; padding: 0 6px; border-radius: 3px; }
+  .hopt .s { color: var(--accent); display: inline-block; min-width: 2.2em; }
+  .hopt .l { color: var(--text); } .hopt.req .l { color: var(--err); }
+  .hopt.iss { background: rgba(229, 185, 78, .12); } .hopt.iss .l { color: var(--warn); }
+  .hopt.gap { color: var(--warn); font-style: italic; }
 </style>
 </head>
 <body>
@@ -98,9 +136,11 @@
   <span class="meta" id="meta"></span>
   <nav class="tabs">
     <button data-view="explore" class="on">Explorer</button>
+    <button data-view="hier">Hierarchy</button>
     <button data-view="matrix">Flag matrix</button>
     <button data-view="flags">Short letters</button>
   </nav>
+  <label class="toggle" title="Highlight short-letter clashes, missing shorts and options most same-verb commands have; filters the tree and matrix to affected commands"><input type="checkbox" id="showIssues"> <span style="color:var(--warn)">inconsistencies</span></label>
   <label class="toggle"><input type="checkbox" id="useShort" checked> short flags</label>
   <label class="toggle"><input type="checkbox" id="showHidden"> hidden</label>
 </header>
@@ -114,6 +154,7 @@
   </div>
   <div class="view" id="view-matrix"><div class="wide" id="matrix"></div></div>
   <div class="view" id="view-flags"><div class="wide" id="flags"></div></div>
+  <div class="view" id="view-hier"><div class="wide" id="hier"></div></div>
 </main>
 <script>
 const CLI = /*__CLI_DATA__*/null;
@@ -137,6 +178,69 @@ const SAMPLE = {
 const state = { path: [], values: {}, args: {} };
 const useShort = () => document.getElementById("useShort").checked;
 const showHidden = () => document.getElementById("showHidden").checked;
+const showIssues = () => document.getElementById("showIssues").checked;
+
+// ---------- inconsistencies ----------
+// Groups whose commands are deliberately shaped differently from the per-kind verbs (left out of the peer check).
+const PEER_SKIP = new Set(["pack", "inspect", "manifest", "setup", "env", "debug"]);
+const PEER_SHARE = 0.6; // an option most same-verb commands have (≥ 60%) is a gap where it is missing
+
+/** Per-command issues ({cmd: [{long, type, msg}]}), the global list and the letter / long indexes. */
+const issueCache = {};
+const computeIssues = () => issueCache[showHidden()] ??= buildIssues();
+function buildIssues() {
+  const ls = leaves(), byShort = {}, byLong = {}, per = {}, global = [];
+  const add = (cmd, long, type, msg) => (per[cmd] ??= []).push({ long, type, msg });
+  for (const { n, p } of ls) for (const o of visibleOpts(n)) {
+    const cmd = p.join(" ");
+    ((byLong[o.long] ??= {})[o.short || ""] ??= []).push(cmd);
+    if (o.short) ((byShort[o.short] ??= {})[o.long] ??= []).push(cmd);
+  }
+  for (const o of CLI.options) if (o.short) ((byShort[o.short] ??= {})[o.long] ??= []).push("(root)");
+
+  for (const [s, longs] of Object.entries(byShort)) {
+    const names = Object.keys(longs);
+    if (names.length > 1) {
+      global.push({ type: "clash", html: `<span class="k">${esc(s)}</span> means ${names.map(l => `<code>${esc(l)}</code>`).join(", ")}` });
+      for (const [l, cmds] of Object.entries(longs)) for (const c of cmds)
+        add(c, l, "clash", `${s} also means ${names.filter(x => x !== l).join(", ")} elsewhere`);
+    }
+    for (const l of names) {
+      const word = l.replace(/^--/, "").replace(/^no-/, "");
+      if (!word.startsWith(s.slice(1))) {
+        global.push({ type: "initial", html: `<span class="k">${esc(s)}</span> → <code>${esc(l)}</code> does not match its initial` });
+        for (const c of longs[l]) add(c, l, "initial", `${s} does not match the initial of ${l}`);
+      }
+    }
+  }
+  for (const [l, shorts] of Object.entries(byLong)) {
+    const ks = Object.keys(shorts);
+    if (ks.length < 2) continue;
+    global.push({ type: "short", html: `<code>${esc(l)}</code> has ${ks.map(k => k ? `<span class="k">${esc(k)}</span> on ${shorts[k].length}` : `no short on ${shorts[k].map(c => `<a data-p="${esc(c)}">${esc(c)}</a>`).join(", ")}`).join("; ")}` });
+    const others = ks.filter(Boolean).join(" / ");
+    for (const k of ks) for (const c of shorts[k])
+      add(c, l, "short", k ? `${l} is ${k} here but ${ks.filter(x => x !== k).map(x => x || "has no short").join(" / ")} elsewhere` : `no short here; ${others} elsewhere`);
+  }
+  const byVerb = {};
+  for (const x of ls) if (!PEER_SKIP.has(x.p[0])) (byVerb[x.p[x.p.length - 1]] ??= []).push(x);
+  for (const [verb, group] of Object.entries(byVerb)) {
+    if (group.length < 3) continue;
+    const count = {};
+    for (const { n } of group) for (const o of visibleOpts(n)) count[o.long] = (count[o.long] || 0) + 1;
+    for (const [l, c] of Object.entries(count)) {
+      if (c === group.length || c / group.length < PEER_SHARE) continue;
+      const missing = group.filter(({ n }) => !n.options.some(o => o.long === l)).map(({ p }) => p.join(" "));
+      global.push({ type: "peer", html: `<code>${esc(l)}</code> is on ${c}/${group.length} <b>${esc(verb)}</b> commands; missing on ${missing.map(m => `<a data-p="${esc(m)}">${esc(m)}</a>`).join(", ")}` });
+      for (const m of missing) add(m, l, "peer", `${c} of ${group.length} ${verb} commands have ${l}`);
+    }
+  }
+  return { per, global, byShort, byLong };
+}
+const issuesOf = cmd => computeIssues().per[cmd] || [];
+const optIssues = (cmd, long) => issuesOf(cmd).filter(i => i.long === long && i.type !== "peer");
+const gapsOf = cmd => issuesOf(cmd).filter(i => i.type === "peer");
+const subtreeIssues = (n, p) => !n.subcommands.length ? issuesOf(p.join(" ")).length
+  : n.subcommands.filter(c => showHidden() || !c.hidden).reduce((a, c) => a + subtreeIssues(c, [...p, c.name]), 0);
 
 function walk(node, path, fn) {
   fn(node, path);
@@ -288,19 +392,23 @@ function renderTree() {
   const q = document.getElementById("search").value.trim().toLowerCase();
   const el = document.getElementById("tree");
   const rows = [];
-  const match = (n, p) => !q || p.join(" ").toLowerCase().includes(q) || n.description.toLowerCase().includes(q)
+  const matchText = (n, p) => !q || p.join(" ").toLowerCase().includes(q) || n.description.toLowerCase().includes(q)
     || n.options.some(o => o.long.includes(q) || o.short === q);
+  const iss = showIssues();
+  const match = (n, p) => (!iss || (!n.subcommands.length && issuesOf(p.join(" ")).length)) && matchText(n, p);
   const anyMatch = (n, p) => match(n, p) || n.subcommands.some(c => anyMatch(c, [...p, c.name]));
   function rec(n, p) {
     for (const c of n.subcommands) {
       const cp = [...p, c.name];
       if (c.hidden && !showHidden()) continue;
       if (!anyMatch(c, cp)) continue;
-      const k = cp.join(" "), leaf = !c.subcommands.length, isOpen = q || open.has(k);
+      const k = cp.join(" "), leaf = !c.subcommands.length, isOpen = q || iss || open.has(k);
       const shorts = leaf ? visibleOpts(c).filter(o => o.short).map(o => o.short).join(" ") : "";
+      const count = iss ? subtreeIssues(c, cp) : 0;
       rows.push(`<div class="node ${leaf ? "leaf" : ""} ${c.hidden ? "hid" : ""} ${k === state.path.join(" ") ? "sel" : ""}" style="--depth:${cp.length - 1}" data-path="${esc(k)}">
         <span class="tw">${leaf ? "" : (isOpen ? "▾" : "▸")}</span><span class="nm">${esc(c.name)}</span>
         ${c.panel && cp.length === 1 ? `<span class="panel">${esc(c.panel)}</span>` : ""}
+        ${count ? `<span class="badge">${count}</span>` : ""}
         ${shorts ? `<span class="shortlist">${esc(shorts)}</span>` : ""}</div>`);
       if (!leaf && isOpen) rec(c, cp);
     }
@@ -346,13 +454,18 @@ function renderDetail() {
       <td class="flag"><span class="tok-arg">&lt;${esc(a.name)}&gt;</span></td>
       <td><input class="val" data-arg="${i}" value="${esc(state.args[i] ?? "")}" placeholder="${esc(a.name)}"></td><td>${esc(a.description)}</td></tr>`).join("")}</table>`;
   }
-  const opts = visibleOpts(n);
+  const opts = visibleOpts(n), cmd = path.join(" "), iss = showIssues() && path.length;
+  if (iss && gapsOf(cmd).length) {
+    html += `<div class="gaps">Missing compared with similar commands: ${gapsOf(cmd).map(g => `<code>${esc(g.long)}</code> <span style="color:var(--dim)">(${esc(g.msg)})</span>`).join(", ")}</div>`;
+  }
   if (opts.length) {
     html += `<h3>Options</h3><table><tr><th></th><th>Flag</th><th style="width:28%">Value</th><th>Description</th></tr>${opts.map(o => {
       const on = state.values[o.long] !== undefined;
-      return `<tr><td><input type="checkbox" data-opt="${esc(o.long)}" ${on ? "checked" : ""}></td>
+      const why = iss ? optIssues(cmd, o.long) : [];
+      return `<tr class="${why.length ? "issue" : ""}"><td><input type="checkbox" data-opt="${esc(o.long)}" ${on ? "checked" : ""}></td>
         <td class="flag"><span class="s">${esc(o.short || "  ")}</span> <span class="l">${esc(o.long)}</span>
-          ${o.required ? '<span class="pill req">required</span>' : ""}${o.kind === "multi" ? '<span class="pill multi">repeatable</span>' : ""}${o.hidden ? '<span class="pill hid">hidden</span>' : ""}</td>
+          ${o.required ? '<span class="pill req">required</span>' : ""}${o.kind === "multi" ? '<span class="pill multi">repeatable</span>' : ""}${o.hidden ? '<span class="pill hid">hidden</span>' : ""}
+          ${why.map(w => `<div class="why">⚠ ${esc(w.msg)}</div>`).join("")}</td>
         <td>${o.kind === "flag" ? '<span class="pill">switch</span>' : `<input class="val" data-val="${esc(o.long)}" value="${esc(typeof state.values[o.long] === "string" ? state.values[o.long] : "")}" placeholder="${esc(SAMPLE[o.long] || "value")}">`}</td>
         <td>${fmtDesc(o.description)}${o.shownDefault ? ` <span class="pill">default: ${esc(o.shownDefault)}</span>` : ""}</td></tr>`;
     }).join("")}</table>`;
@@ -409,14 +522,19 @@ function renderMatrix() {
   for (const { n } of ls) for (const o of visibleOpts(n)) count[o.long] = (count[o.long] || 0) + 1;
   const cols = Object.keys(count).sort((a, b) => count[b] - count[a] || a.localeCompare(b));
   const shortsOf = l => new Set(ls.flatMap(({ n }) => n.options.filter(o => o.long === l).map(o => o.short || "")));
-  let h = `<div class="legend">Rows: every runnable command. Cell shows the short alias used there; <b class="tok-arg">—</b> = option exists without a short alias where others have one; <span style="color:var(--err)">R</span> = required. Columns sorted by how often the flag appears. Click a command to open it.</div>`;
+  const iss = showIssues();
+  let h = `<div class="legend">Rows: every runnable command. Cell shows the short alias used there; <b class="tok-arg">—</b> = option exists without a short alias where others have one; <span style="color:var(--err)">R</span> = required. Columns sorted by how often the flag appears. Click a command to open it.
+    ${iss ? `<br><span style="color:var(--warn)">Inconsistencies on:</span> only affected commands; outlined cells have an issue (hover for why); <span style="color:var(--warn)">?</span> = most same-verb commands have this option.` : ""}</div>`;
   h += `<table class="matrix"><tr><th>command</th>${cols.map(c => `<th>${esc(c)} <span style="color:var(--dim)">${count[c]}</span></th>`).join("")}</tr>`;
   for (const { n, p } of ls) {
-    h += `<tr><td class="cmd" data-p="${esc(p.join(" "))}">${esc(p.join(" "))}</td>${cols.map(c => {
+    const cmd = p.join(" ");
+    if (iss && !issuesOf(cmd).length) continue;
+    h += `<tr><td class="cmd" data-p="${esc(cmd)}">${esc(cmd)}</td>${cols.map(c => {
       const o = n.options.find(o => o.long === c);
-      if (!o || (o.hidden && !showHidden())) return "<td></td>";
+      const why = iss ? issuesOf(cmd).filter(i => i.long === c) : [];
+      if (!o || (o.hidden && !showHidden())) return why.length ? `<td class="gap iss" title="${esc(why.map(w => w.msg).join("\n"))}">?</td>` : "<td></td>";
       const inconsistent = !o.short && [...shortsOf(c)].some(s => s);
-      return `<td class="${o.required ? "r" : inconsistent ? "nos" : "y"}" title="${esc(p.join(" ") + " " + c)}">${o.short ? esc(o.short) : inconsistent ? "—" : "·"}${o.required ? "R" : ""}</td>`;
+      return `<td class="${o.required ? "r" : inconsistent ? "nos" : "y"} ${why.length ? "iss" : ""}" title="${esc([cmd + " " + c, ...why.map(w => w.msg)].join("\n"))}">${o.short ? esc(o.short) : inconsistent ? "—" : "·"}${o.required ? "R" : ""}</td>`;
     }).join("")}</tr>`;
   }
   document.getElementById("matrix").innerHTML = h + "</table>";
@@ -425,28 +543,16 @@ document.getElementById("matrix").addEventListener("click", e => { const c = e.t
 
 // ---------- short letters ----------
 function renderFlags() {
-  const ls = leaves();
-  const byShort = {}, byLong = {};
-  for (const { n, p } of ls) for (const o of visibleOpts(n)) {
-    const cmd = p.join(" ");
-    (byLong[o.long] ??= {})[o.short || ""] ??= [];
-    byLong[o.long][o.short || ""].push(cmd);
-    if (o.short) ((byShort[o.short] ??= {})[o.long] ??= []).push(cmd);
-  }
-  for (const o of CLI.options) if (o.short) ((byShort[o.short] ??= {})[o.long] ??= []).push("(root)");
+  const { global, byShort, byLong } = computeIssues();
   const link = c => c === "(root)" ? c : `<a data-p="${esc(c)}">${esc(c)}</a>`;
-  const issues = [];
-  for (const [s, longs] of Object.entries(byShort)) if (Object.keys(longs).length > 1)
-    issues.push(`<span class="k">${esc(s)}</span> means ${Object.keys(longs).map(l => `<code>${esc(l)}</code>`).join(", ")}`);
-  for (const [l, shorts] of Object.entries(byLong)) {
-    const ks = Object.keys(shorts);
-    if (ks.length > 1) issues.push(`<code>${esc(l)}</code> has ${ks.map(k => k ? `<span class="k">${esc(k)}</span> on ${shorts[k].length}` : `no short on ${shorts[k].map(link).join(", ")}`).join("; ")}`);
+  const kinds = { clash: "Short letter with several meanings", short: "Long option with differing shorts", initial: "Short does not match initial", peer: "Missing compared with same-verb commands" };
+  let h = "";
+  for (const [type, title] of Object.entries(kinds)) {
+    const items = global.filter(i => i.type === type);
+    if (items.length) h += `<h3>${title} (${items.length})</h3><ul class="issues">${items.map(i => `<li>${i.html}</li>`).join("")}</ul>`;
   }
-  for (const [s, longs] of Object.entries(byShort)) for (const l of Object.keys(longs)) {
-    const word = l.replace(/^--/, "").replace(/^no-/, "");
-    if (!word.startsWith(s.replace(/^-/, ""))) issues.push(`<span class="k">${esc(s)}</span> → <code>${esc(l)}</code> does not match its initial`);
-  }
-  let h = `<h3>Possible inconsistencies</h3><ul class="issues">${issues.map(i => `<li>${i}</li>`).join("") || "<li>None found.</li>"}</ul>`;
+  if (!global.length) h += `<h3>Possible inconsistencies</h3><ul class="issues"><li>None found.</li></ul>`;
+  h += `<div class="legend">Same-verb check skips ${[...PEER_SKIP].join(", ")} and flags an option present on ≥ ${PEER_SHARE * 100}% of a verb's commands.</div>`;
   h += `<h3>Short letters in use</h3><table><tr><th>Short</th><th>Long</th><th>Commands</th></tr>`;
   const letters = Object.keys(byShort).sort((a, b) => a.localeCompare(b));
   for (const s of letters) {
@@ -465,20 +571,86 @@ function renderFlags() {
 }
 document.getElementById("flags").addEventListener("click", e => { const a = e.target.closest("a[data-p]"); if (a) select(a.dataset.p.split(" ")); });
 
+// ---------- hierarchy ----------
+// Keys: "a b" = command expanded; "opt:a b" = its options shown. The root starts open.
+const hOpen = new Set([""]);
+function renderHier() {
+  const iss = showIssues();
+  const kids = n => n.subcommands.filter(c => showHidden() || !c.hidden);
+  function node(n, p) {
+    const k = p.join(" "), leaf = !kids(n).length, cmd = k;
+    const count = iss ? subtreeIssues(n, p) : 0;
+    const label = p.length ? n.name : CLI.name;
+    const meta = leaf ? `${visibleOpts(n).length} opt` : `${kids(n).length}`;
+    const isOpen = leaf ? hOpen.has("opt:" + k) : hOpen.has(k);
+    let h = `<li><div class="hn ${leaf ? "leaf" : "grp"} ${n.hidden ? "hid" : ""} ${count ? "has-iss" : ""}" data-k="${esc(leaf ? "opt:" + k : k)}" title="${esc(n.description)}">
+      <span>${isOpen ? "▾" : "▸"} ${esc(label)}</span><span class="cnt">${meta}</span>${count ? `<span class="badge">${count}</span>` : ""}
+      <span class="go" data-go="${esc(k)}" title="Open in Explorer">↗</span></div>`;
+    if (isOpen && !leaf) h += `<ul>${kids(n).map(c => node(c, [...p, c.name])).join("")}</ul>`;
+    if (isOpen && leaf) {
+      const opts = visibleOpts(n).map(o => {
+        const why = iss ? optIssues(cmd, o.long) : [];
+        return `<li><span class="hopt ${o.required ? "req" : ""} ${why.length ? "iss" : ""}" title="${esc([o.description, ...why.map(w => "⚠ " + w.msg)].join("\n"))}">
+          <span class="s">${esc(o.short || "")}</span><span class="l">${esc(o.long)}</span>${o.kind === "multi" ? " …" : o.kind === "single" ? " ‹v›" : ""}</span></li>`;
+      });
+      const args = n.arguments.map(a => `<li><span class="hopt"><span class="s"></span><span class="tok-arg">&lt;${esc(a.name)}&gt;</span></span></li>`);
+      const gaps = iss ? gapsOf(cmd).map(g => `<li><span class="hopt gap" title="${esc(g.msg)}"><span class="s">?</span>${esc(g.long)} missing</span></li>`) : [];
+      const all = [...args, ...opts, ...gaps];
+      if (all.length) h += `<ul>${all.join("")}</ul>`;
+    }
+    return h + "</li>";
+  }
+  document.getElementById("hier").innerHTML = `<div class="htools">
+      <button class="small" data-h="collapse">Collapse all</button>
+      <button class="small" data-h="groups">Expand groups</button>
+      <button class="small" data-h="all">Expand all + options</button>
+      ${iss ? '<button class="small" data-h="issues">Expand to issues</button>' : ""}
+      <span class="legend">Click a box to expand; ↗ opens it in the Explorer. Leaf commands expand into their options (<span style="color:var(--err)">red</span> = required, … = repeatable, ‹v› = takes a value).</span>
+    </div><ul class="h">${node(CLI, [])}</ul>`;
+}
+function hierExpand(mode) {
+  hOpen.clear(); hOpen.add("");
+  if (mode === "collapse") return;
+  walk(CLI, [], (n, p) => {
+    if (!p.length) return;
+    const k = p.join(" ");
+    if (n.subcommands.length) hOpen.add(k);
+    else if (mode === "all" || (mode === "issues" && issuesOf(k).length)) hOpen.add("opt:" + k);
+  });
+  if (mode === "issues") for (const k of [...hOpen]) if (k && !k.startsWith("opt:") && !subtreeIssues(nodeAt(k.split(" ")), k.split(" "))) hOpen.delete(k);
+}
+document.getElementById("hier").addEventListener("click", e => {
+  const t = e.target;
+  if (t.dataset.go !== undefined) return select(t.dataset.go ? t.dataset.go.split(" ") : []);
+  if (t.dataset.h) { hierExpand(t.dataset.h); return renderHier(); }
+  const box = t.closest(".hn"); if (!box) return;
+  const k = box.dataset.k;
+  if (hOpen.has(k)) hOpen.delete(k); else hOpen.add(k);
+  renderHier();
+});
+
 // ---------- shell ----------
 function showView(v) {
   document.querySelectorAll(".view").forEach(x => x.classList.toggle("on", x.id === "view-" + v));
   document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("on", b.dataset.view === v));
   if (v === "matrix") renderMatrix();
   if (v === "flags") renderFlags();
+  if (v === "hier") renderHier();
 }
 document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
-for (const id of ["useShort", "showHidden"]) document.getElementById(id).addEventListener("change", () => {
+for (const id of ["useShort", "showHidden", "showIssues"]) document.getElementById(id).addEventListener("change", () => {
   renderTree(); renderDetail();
   const v = document.querySelector("nav.tabs button.on").dataset.view; if (v !== "explore") showView(v);
 });
 document.getElementById("meta").textContent = `v${CLI.version} · generated ${CLI.generated}`;
-const fromHash = () => { const [p, v] = decodeURIComponent(location.hash.slice(1)).split("@"); select(p ? p.split("/").filter(Boolean) : []); if (v) showView(v); };
+// #notebook/deploy opens a command; @hier / @matrix / @flags picks a view; !issues turns the highlight on.
+const fromHash = () => {
+  const raw = decodeURIComponent(location.hash.slice(1));
+  if (raw.includes("!issues")) document.getElementById("showIssues").checked = true;
+  const [p, v] = raw.replace("!issues", "").split("@");
+  if (v === "hier") hierExpand("groups");
+  select(p ? p.split("/").filter(Boolean) : []); if (v) showView(v);
+};
 window.addEventListener("hashchange", fromHash);
 fromHash();
 </script>

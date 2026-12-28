@@ -45,7 +45,9 @@ dotnet run scripts/cli_map/cli_map.cs    # → dist/cli-map.html (optional outpu
 
 - Reads the live command tree from `CliApp.Build()`, so it always matches the code; open the HTML in a browser
 - Explorer: command tree, option table, live command preview (toggle short/long flags) and examples; deep link with `#notebook/deploy`
+- Hierarchy: collapsible left-to-right tree of commands down to their options (`#@hier`)
 - Flag matrix: every runnable command × every option; Short letters: letter clashes, missing shorts, free letters
+- `inconsistencies` toggle (`#…!issues`): highlights and filters to short-letter clashes, missing shorts, shorts not matching the initial, and options most same-verb commands have
 - Examples are curated in `scripts/cli_map/cli_map.html`; ones naming an option a command lacks are dropped, other commands get auto examples
 
 ## Release
