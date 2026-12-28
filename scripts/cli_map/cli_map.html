@@ -149,11 +149,13 @@
   .htools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
   .htools .legend { margin: 0 0 0 8px; }
   .hcanvas { flex: 1; overflow: auto; padding: 16px 24px 48px; }
-  .minimap { position: absolute; right: 16px; bottom: 16px; display: none; overflow: hidden; cursor: pointer; touch-action: none;
+  .minimap { position: absolute; right: 16px; bottom: 16px; display: none; overflow: hidden; cursor: pointer; touch-action: none; user-select: none;
              background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, .45); opacity: .92; }
   .minimap.on { display: block; }
   .minimap:hover { opacity: 1; }
-  .mm-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; padding: 16px 24px 48px; }
+  .mm-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; padding: 16px 24px 48px; box-sizing: border-box; }
+  .hcanvas > .h, .mm-inner > .h { width: max-content; }
+  body.mm-drag { user-select: none; cursor: pointer; }
   .mm-view { position: absolute; border: 1px solid var(--accent); background: rgba(95, 179, 249, .12); pointer-events: none; }
   .h, .h ul { list-style: none; margin: 0; padding: 0; }
   .h li { display: flex; align-items: center; position: relative; }
@@ -740,38 +742,63 @@ function renderHier() {
 }
 
 // ---------- hierarchy minimap ----------
-// A scaled copy of the tree with a rectangle for the visible part; shown only when the tree overflows.
-const MM_MAX = { w: 220, h: 160 };
-let mmScale = 1;
+// A scaled copy of the tree (its own width, not the empty canvas beside it) with a rectangle for the visible part; shown only
+// when the tree overflows. The scale stays readable: a tall tree gets a box capped to the view and pans with the scroll position.
+const MM = { w: 240, minScale: .08, maxScale: .3, heightShare: .7 };
+const mmState = { scale: 1, offX: 0, offY: 0, boxW: 0, boxH: 0, contentW: 0, contentH: 0 };
+function mmContent(c) {
+  const cs = getComputedStyle(c), tree = c.firstElementChild;
+  const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  return { w: Math.min(c.scrollWidth, (tree ? tree.offsetWidth : 0) + padX), h: c.scrollHeight };
+}
 function updateMinimap(rebuild) {
   const c = document.getElementById("hier"), mm = document.getElementById("minimap");
   const over = c.clientWidth && (c.scrollWidth > c.clientWidth + 1 || c.scrollHeight > c.clientHeight + 1);
   mm.classList.toggle("on", !!over);
   if (!over) return;
-  mmScale = Math.min(MM_MAX.w / c.scrollWidth, MM_MAX.h / c.scrollHeight);
+  const inner = document.getElementById("mmInner"), st = mmState;
   if (rebuild) {
-    const inner = document.getElementById("mmInner");
+    const { w, h } = mmContent(c);
+    st.contentW = w; st.contentH = h;
+    st.scale = Math.min(MM.maxScale, Math.max(MM.minScale, MM.w / w));
+    st.boxW = Math.ceil(Math.min(w * st.scale, MM.w));
+    st.boxH = Math.ceil(Math.min(h * st.scale, c.clientHeight * MM.heightShare));
     inner.innerHTML = c.innerHTML;
-    inner.style.width = c.scrollWidth + "px";
-    inner.style.transform = `scale(${mmScale})`;
-    mm.style.width = Math.ceil(c.scrollWidth * mmScale) + "px";
-    mm.style.height = Math.ceil(c.scrollHeight * mmScale) + "px";
+    inner.style.width = w + "px";
+    mm.style.width = st.boxW + "px";
+    mm.style.height = st.boxH + "px";
   }
+  // Pan the copy in proportion to the scroll position, so the rectangle stays inside the box.
+  const share = (pos, max) => (max > 0 ? Math.min(1, Math.max(0, pos / max)) : 0);
+  st.offX = (st.contentW * st.scale - st.boxW) * share(c.scrollLeft, c.scrollWidth - c.clientWidth);
+  st.offY = (st.contentH * st.scale - st.boxH) * share(c.scrollTop, c.scrollHeight - c.clientHeight);
+  inner.style.transform = `translate(${-st.offX}px, ${-st.offY}px) scale(${st.scale})`;
   const v = document.getElementById("mmView").style;
-  v.left = c.scrollLeft * mmScale + "px"; v.top = c.scrollTop * mmScale + "px";
-  v.width = c.clientWidth * mmScale + "px"; v.height = c.clientHeight * mmScale + "px";
+  v.left = c.scrollLeft * st.scale - st.offX + "px"; v.top = c.scrollTop * st.scale - st.offY + "px";
+  v.width = Math.min(c.clientWidth, st.contentW) * st.scale + "px"; v.height = c.clientHeight * st.scale + "px";
 }
 {
   const c = document.getElementById("hier"), mm = document.getElementById("minimap");
   c.addEventListener("scroll", () => updateMinimap(false));
   new ResizeObserver(() => updateMinimap(true)).observe(c);
+  // A point in the box maps to the same share of the tree, whether or not the copy is panned.
   const jump = e => {
-    const r = mm.getBoundingClientRect();
-    c.scrollLeft = (e.clientX - r.left) / mmScale - c.clientWidth / 2;
-    c.scrollTop = (e.clientY - r.top) / mmScale - c.clientHeight / 2;
+    const r = mm.getBoundingClientRect(), st = mmState;
+    c.scrollLeft = ((e.clientX - r.left) / st.boxW) * st.contentW - c.clientWidth / 2;
+    c.scrollTop = ((e.clientY - r.top) / st.boxH) * st.contentH - c.clientHeight / 2;
   };
-  mm.addEventListener("pointerdown", e => { mm.setPointerCapture(e.pointerId); jump(e); });
+  const stop = e => { if (mm.hasPointerCapture(e.pointerId)) mm.releasePointerCapture(e.pointerId); document.body.classList.remove("mm-drag"); };
+  mm.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    window.getSelection()?.removeAllRanges();
+    document.body.classList.add("mm-drag");
+    mm.setPointerCapture(e.pointerId);
+    jump(e);
+  });
   mm.addEventListener("pointermove", e => { if (mm.hasPointerCapture(e.pointerId)) jump(e); });
+  mm.addEventListener("pointerup", stop);
+  mm.addEventListener("pointercancel", stop);
+  mm.addEventListener("lostpointercapture", () => document.body.classList.remove("mm-drag"));
 }
 function hierExpand(mode) {
   hOpen.clear(); hOpen.add("");
