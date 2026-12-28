@@ -172,6 +172,8 @@
   .hn.leaf { color: var(--accent); }
   .hn.hid { color: var(--dim); font-style: italic; }
   .hn.has-iss { border-color: var(--warn); }
+  .badge.int { background: var(--accent); }
+  .hn.has-int:not(.has-iss) { border-color: var(--accent); }
   .hn .cnt { color: var(--dim); font-size: 11px; font-weight: normal; }
   .hn .go { color: var(--dim); font-size: 11px; padding-left: 4px; border-left: 1px solid var(--line); }
   .hn .go:hover { color: var(--accent); }
@@ -309,13 +311,17 @@ function buildIssues() {
   }
   return { per, global, byShort, byLong };
 }
-// "intended" entries are informational: never counted in badges, and only filter commands in with showIntended().
+// "intended" entries are informational: they get their own blue badge (subtreeIntended) only with showIntended(),
+// never the amber count, and only filter commands in with showIntended().
 const allIssuesOf = cmd => computeIssues().per[cmd] || [];
 const issuesOf = cmd => allIssuesOf(cmd).filter(i => i.type !== "intended");
 const intendedOf = (cmd, long) => allIssuesOf(cmd).filter(i => i.type === "intended" && (long === undefined || i.long === long));
 const affected = cmd => issuesOf(cmd).length > 0 || (showIntended() && intendedOf(cmd).length > 0);
 const subtreeAffected = (n, p) => !n.subcommands.length ? affected(p.join(" "))
   : n.subcommands.filter(c => showHidden() || !c.hidden).some(c => subtreeAffected(c, [...p, c.name]));
+const subtreeIntended = (n, p) => !n.subcommands.length ? intendedOf(p.join(" ")).length
+  : n.subcommands.filter(c => showHidden() || !c.hidden).reduce((a, c) => a + subtreeIntended(c, [...p, c.name]), 0);
+const intBadge = (n, p) => { const c = showIntended() ? subtreeIntended(n, p) : 0; return c ? `<span class="badge int" title="intended shared letters">${c}</span>` : ""; };
 const optIssues = (cmd, long) => issuesOf(cmd).filter(i => i.long === long && i.type !== "peer");
 const gapsOf = cmd => issuesOf(cmd).filter(i => i.type === "peer");
 const subtreeIssues = (n, p) => !n.subcommands.length ? issuesOf(p.join(" ")).length
@@ -487,7 +493,7 @@ function renderTree() {
       rows.push(`<div class="node ${leaf ? "leaf" : ""} ${c.hidden ? "hid" : ""} ${k === state.path.join(" ") ? "sel" : ""}" style="--depth:${cp.length - 1}" data-path="${esc(k)}">
         <span class="tw">${leaf ? "" : (isOpen ? "▾" : "▸")}</span><span class="nm">${esc(c.name)}</span>
         ${c.panel && cp.length === 1 ? `<span class="panel">${esc(c.panel)}</span>` : ""}
-        ${count ? `<span class="badge">${count}</span>` : ""}
+        ${count ? `<span class="badge">${count}</span>` : ""}${intBadge(c, cp)}
         ${shorts ? `<span class="shortlist">${esc(shorts)}</span>` : ""}</div>`);
       if (!leaf && isOpen) rec(c, cp);
     }
@@ -703,8 +709,8 @@ function renderHier() {
     const label = p.length ? n.name : CLI.name;
     const meta = leaf ? `${visibleOpts(n).length} opt` : `${kids(n).length}`;
     const isOpen = leaf ? hOpen.has("opt:" + k) : hOpen.has(k);
-    let h = `<li><div class="hn ${leaf ? "leaf" : "grp"} ${n.hidden ? "hid" : ""} ${count ? "has-iss" : ""}" data-k="${esc(leaf ? "opt:" + k : k)}" title="${esc(n.description)}">
-      <span>${isOpen ? "▾" : "▸"} ${esc(label)}</span><span class="cnt">${meta}</span>${count ? `<span class="badge">${count}</span>` : ""}
+    let h = `<li><div class="hn ${leaf ? "leaf" : "grp"} ${n.hidden ? "hid" : ""} ${count ? "has-iss" : ""} ${showIntended() && subtreeIntended(n, p) ? "has-int" : ""}" data-k="${esc(leaf ? "opt:" + k : k)}" title="${esc(n.description)}">
+      <span>${isOpen ? "▾" : "▸"} ${esc(label)}</span><span class="cnt">${meta}</span>${count ? `<span class="badge">${count}</span>` : ""}${intBadge(n, p)}
       <span class="go" data-go="${esc(k)}" title="Open in Explorer">↗</span></div>`;
     if (isOpen && !leaf) h += `<ul>${kids(n).map(c => node(c, [...p, c.name])).join("")}</ul>`;
     if (isOpen && leaf) {
