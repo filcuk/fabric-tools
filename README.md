@@ -84,6 +84,23 @@ fabric-tools notebook deploy -m etl
 fabric-tools notebook delete -t <workspaceId>:* -f etl
 ```
 
+## Run and refresh
+
+Notebooks and pipelines have `run`; dataflows (Gen2) and semantic models have `refresh`. All four have `status` and `history`, which also cover runs started elsewhere.
+
+```powershell
+# Refresh a semantic model and wait for it to finish (-w returns at once)
+fabric-tools semantic-model refresh -t <workspaceId>:<modelId>
+
+# Latest refresh of every model in a workspace
+fabric-tools semantic-model status -t <workspaceId>:*
+
+# Last 20 runs of a pipeline
+fabric-tools pipeline history -t <workspaceId>:<pipelineId> -l 20
+```
+
+_Semantic model history needs write permission on the model._
+
 ## Support
 
 |Item|One-way|Two-way|Notes|

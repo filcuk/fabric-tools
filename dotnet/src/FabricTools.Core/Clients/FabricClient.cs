@@ -141,6 +141,10 @@ public sealed class FabricClient : IServiceClient
         Request(HttpMethod.Get, $"/workspaces/{workspaceId}/items/{itemId}/jobs/instances/{jobInstanceId}") as JsonObject
         ?? throw new FabricApiException("Unexpected empty job instance response");
 
+    /// <summary>GET …/items/{id}/jobs/instances (all pages, any job type; the order is not documented).</summary>
+    public IReadOnlyList<JsonObject> ListItemJobInstances(string workspaceId, string itemId) =>
+        ListPaginated($"/workspaces/{workspaceId}/items/{itemId}/jobs/instances");
+
     /// <summary>
     /// Poll an item job until <c>Completed</c>. <c>Failed</c> / <c>Cancelled</c> / <c>Deduped</c> raise.
     /// <paramref name="onPoll"/> receives each non-terminal payload.

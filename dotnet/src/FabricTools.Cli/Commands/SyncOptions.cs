@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.Globalization;
 using FabricTools.Cli.Help;
 
 namespace FabricTools.Cli.Commands;
@@ -100,6 +101,8 @@ internal static class SyncOptions
 
     public static readonly string NoWaitHelp = OptionHelp("Return once the service accepts each job; do not wait for it to finish.");
 
+    public static readonly string LimitHistoryHelp = OptionHelp("Most recent runs to list per item.");
+
     /// <summary>Repeatable text option: one value per occurrence (<c>-t a -t b</c>), like Click <c>multiple=True</c>.</summary>
     public static Option<string[]> Multi(string name, string alias, string help) => new(name, alias)
     {
@@ -143,6 +146,24 @@ internal static class SyncOptions
     public static Option<bool> Silent() => Flag("--silent", "-s", SilentHelp);
 
     public static Option<bool> DryRun(string help) => Flag("--dry-run", "-d", help);
+
+    /// <summary>Row limit per item; the runner rejects values below 1.</summary>
+    public static Option<int> Limit(string help, int shown) => new Option<int>("--limit", "-l")
+    {
+        Description = help,
+        Arity = ArgumentArity.ExactlyOne,
+        DefaultValueFactory = _ => shown,
+        CustomParser = result =>
+        {
+            if (int.TryParse(result.Tokens[0].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+            {
+                return value;
+            }
+
+            result.AddError("--limit / -l must be a whole number.");
+            return shown;
+        },
+    }.ShowDefault(shown.ToString(CultureInfo.InvariantCulture));
 
     public static Option<string[]> Name(string? help = null) => Multi("--name", "-n", help ?? NameDeployHelp);
 

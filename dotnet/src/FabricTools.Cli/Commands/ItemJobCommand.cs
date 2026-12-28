@@ -38,4 +38,36 @@ internal static class ItemJobCommand
             makePowerBi?.Invoke()));
         return command;
     }
+
+    /// <summary><c>status</c>: latest run of each item.</summary>
+    public static Command BuildStatus(ItemJobSpec spec, Func<Func<FabricClient>?> makeClient, Func<Func<PowerBiClient>?>? makePowerBi = null)
+    {
+        var target = Target(TargetJobHelp);
+        var manifest = Manifest(ManifestJobHelp);
+        var filter = Filter(FilterJobHelp);
+        var command = new Command("status", $"Show the latest {spec.Verb} of each {spec.Label}.") { target, manifest, filter };
+        command.SetAction(parse => ItemJobHistory.RunStatusCommand(
+            spec,
+            new ItemJobSelection(Values(parse, target), parse.GetValue(manifest), parse.GetValue(filter)),
+            makeClient(),
+            makePowerBi?.Invoke()));
+        return command;
+    }
+
+    /// <summary><c>history</c>: recent runs of each item.</summary>
+    public static Command BuildHistory(ItemJobSpec spec, Func<Func<FabricClient>?> makeClient, Func<Func<PowerBiClient>?>? makePowerBi = null)
+    {
+        var target = Target(TargetJobHelp);
+        var manifest = Manifest(ManifestJobHelp);
+        var filter = Filter(FilterJobHelp);
+        var limit = Limit(LimitHistoryHelp, ItemJobHistory.DefaultLimit);
+        var command = new Command("history", $"List recent {spec.Label} {spec.Verb} history, newest first.") { target, manifest, filter, limit };
+        command.SetAction(parse => ItemJobHistory.RunHistoryCommand(
+            spec,
+            new ItemJobSelection(Values(parse, target), parse.GetValue(manifest), parse.GetValue(filter)),
+            parse.GetValue(limit),
+            makeClient(),
+            makePowerBi?.Invoke()));
+        return command;
+    }
 }

@@ -14,7 +14,6 @@ public sealed class InspectException(string message) : Exception(message);
 /// <summary>Read-only workspace / item browse (mirrors <c>inspect_cmd.py</c> and the <c>inspect</c> commands).</summary>
 public static class InspectRunner
 {
-    private const string Gap = "  ";
     private static readonly string[] WorkspaceHeaders = ["NAME", "ID", "TYPE", "CAPACITY", "DOMAIN"];
     private static readonly string[] ItemHeaders = ["NAME", "TARGET", "TYPE"];
 
@@ -129,7 +128,6 @@ public static class InspectRunner
     internal static List<(string Key, string Value)> DetailPairs(JsonObject row, IEnumerable<string> keys) =>
         [.. keys.Select(key => (key, row.Text(key) ?? string.Empty)).Where(pair => pair.Item2.Length > 0)];
 
-    /// <summary>Aligned rows, never wrapped, so piped output keeps one item per line.</summary>
     private static void PrintTable(string[] headers, List<string[]> rows, string empty)
     {
         if (rows.Count == 0)
@@ -138,14 +136,7 @@ public static class InspectRunner
             return;
         }
 
-        var widths = headers.Select((header, i) => Math.Max(header.Length, rows.Max(row => row[i].Length))).ToArray();
-        string Row(string[] cells, Func<int, Style?> style) => string.Join(Gap, cells.Select((cell, i) => Styled(cell.PadRight(widths[i]), style(i))));
-
-        Echo.Markup(Row(headers, _ => Palette.Header));
-        foreach (var row in rows)
-        {
-            Echo.Markup(Row(row, i => i == 0 ? (Style?)null : Palette.Dim));
-        }
+        Tables.Print(headers, rows);
     }
 
     private static void PrintDetail(List<(string Key, string Value)> pairs)
@@ -159,12 +150,9 @@ public static class InspectRunner
         var width = pairs.Max(pair => pair.Key.Length);
         foreach (var (key, value) in pairs)
         {
-            Echo.Markup(Styled(key.PadLeft(width), Palette.Dim) + Gap + Markup.Escape(value));
+            Echo.Markup(Tables.Styled(key.PadLeft(width), Palette.Dim) + Tables.Gap + Markup.Escape(value));
         }
     }
-
-    private static string Styled(string text, Style? style) =>
-        style is null ? Markup.Escape(text) : $"[{style.Value.ToMarkup()}]{Markup.Escape(text)}[/]";
 
     internal static Target WorkspaceTarget(string raw, string command)
     {

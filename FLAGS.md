@@ -59,7 +59,7 @@ list APIs for gen1 / paginated reports); zero matches is an error. Manifests sta
 | deploy | required local path or remote | required remote |
 | compare | required local path or remote | required remote |
 | delete | not used | required remote |
-| run / refresh | not used | required remote (or `-m` with itemId) |
+| run / refresh / status / history | not used | required remote (or `-m` with itemId) |
 
 ## Global / common
 
@@ -68,10 +68,11 @@ list APIs for gen1 / paginated reports); zero matches is an error. Manifests sta
 | `--help` | `-h` | everywhere | Show help |
 | `--version` | `-v` | root | Show version |
 | `--interactive` | `-i` | root | Guided wizard |
-| `--manifest` | `-m` | sync / pack / manifest / run / refresh cmds | `.ftdep` stem or path |
+| `--manifest` | `-m` | sync / pack / manifest / run / refresh / status / history cmds | `.ftdep` stem or path |
 | `--silent` | `-s` | mutating cmds | Skip confirms |
 | `--dry-run` | `-d` | sync / pack / run / refresh | Validate only |
 | `--no-wait` | `-w` | run / refresh | Return after the job is accepted; do not wait |
+| `--limit` | `-l` | history | Most recent runs to list per item (default 10) |
 | `--name` | `-n` | create deploy | Display name |
 | `--cells` | `-c` | notebook deploy | 1-based cell indices |
 | `--remap` | `-r` | deploy (selected kinds) | GUID map JSON |
@@ -111,6 +112,17 @@ A `/` after the dashes turns an option off without deleting it: `-/t <value>`, `
 | `--no-wait` | `-w` | Return after accept (default waits for completion) |
 
 `-w` is the short form of `--no-wait` (primary word `wait`); there is no `--wait` flag.
+
+## Run / refresh status and history
+
+`<kind> status` and `<kind> history` for `notebook`, `pipeline`, `dataflow`, `semantic-model`. Read-only.
+
+| Long | Short | Scope | Meaning |
+|------|-------|--------|---------|
+| `--target` | `-t` | both | `workspaceId:itemId` or `workspaceId:*` (no `--origin`) |
+| `--manifest` | `-m` | both | Load entries with `itemId`; never rewritten |
+| `--filter` | `-f` | both | `displayName` substring; only with `workspaceId:*` |
+| `--limit` | `-l` | history | Most recent runs per item, 1 or more (default 10) |
 
 ## Semantic-model role (RLS members)
 

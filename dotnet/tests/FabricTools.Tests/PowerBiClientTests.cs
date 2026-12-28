@@ -288,6 +288,15 @@ public class PowerBiClientTests
         Assert.Equal("Credentials missing | errorCode=ModelRefresh_ShortMessage | requestId=req-1", exc.Message);
     }
 
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData("not json", null, null)]
+    [InlineData("[]", null, null)]
+    [InlineData("""{"errorCode":"X","errorDescription":" "}""", "X", null)]
+    [InlineData("""{"errorCode":"X","errorDescription":" Broken "}""", "X", "Broken")]
+    public void RefreshError_ReadsServiceException(string? raw, string? code, string? description) =>
+        Assert.Equal((code, description), PowerBiClient.RefreshError(new JsonObject { ["serviceExceptionJson"] = raw }));
+
     [Fact]
     public void WaitForDatasetRefresh_WithoutIdsRaises()
     {

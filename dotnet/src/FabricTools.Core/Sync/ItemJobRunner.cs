@@ -1,9 +1,6 @@
 using System.Text.Json.Nodes;
-using FabricTools.Auth;
 using FabricTools.Clients;
-using FabricTools.Compat;
 using FabricTools.Display;
-using FabricTools.Manifests;
 using FabricTools.Parsing;
 using FabricTools.Ui;
 
@@ -59,14 +56,6 @@ public sealed class ItemJobRequest
 /// </summary>
 public static class ItemJobRunner
 {
-    private const string MissingTargets =
-        "Provide --target / -t with workspace:artifact or workspaceId:*, or --manifest / -m with itemId entries.";
-
-    private sealed record JobTarget(Target Target, string Name, string Workspace)
-    {
-        public string Where => $"{DisplayFormat.FormatItemRef(Name, Target.ItemId)} in {Workspace}";
-    }
-
     public static int RunItemJobCommand(
         ItemJobSpec spec,
         ItemJobRequest request,
@@ -76,131 +65,45 @@ public static class ItemJobRunner
     {
         try
         {
-            return Run(spec, request, makeClient ?? (() => new FabricClient()), makePowerBi ?? (() => new PowerBiClient()), cancel);
+            SyncCommon.EnforceReadonlyMutation($"{spec.Noun} {spec.Verb}", request.DryRun, request.GetEnv);
         }
         catch (SyncExitException exit)
         {
             return exit.Code;
         }
-        finally
-        {
-            ActivityStatus.Clear();
-        }
+
+        return ItemJobTargets.Run(
+            spec,
+            spec.Verb,
+            new ItemJobSelection(request.TargetValues, request.Manifest, request.NameFilter),
+            makeClient,
+            (client, targets) => Run(spec, request, client, targets, makePowerBi ?? (() => new PowerBiClient()), cancel));
     }
 
     private static int Run(
-        ItemJobSpec spec, ItemJobRequest req, Func<FabricClient> makeClient, Func<PowerBiClient> makePowerBi, CancellationToken cancel)
+        ItemJobSpec spec, ItemJobRequest req, FabricClient client, List<JobTarget> targets, Func<PowerBiClient> makePowerBi, CancellationToken cancel)
     {
-        SyncCommon.EnforceReadonlyMutation($"{spec.Noun} {spec.Verb}", req.DryRun, req.GetEnv);
-        if (req.TargetValues is not { Count: > 0 } && string.IsNullOrEmpty(req.Manifest))
+        if (req.DryRun)
         {
-            throw SyncCommon.ExitError(MissingTargets);
-        }
-
-        try
-        {
-            // Reject bad selectors and a stray --filter before signing in.
-            SyncCommon.CliNeedsWildcardExpand(null, req.TargetValues, CommandMode.Delete, req.NameFilter, spec.Kind);
-        }
-        catch (ParseException exc)
-        {
-            throw SyncCommon.ExitError(exc.Message);
-        }
-
-        using var client = SyncCommon.OpenClient(makeClient);
-        try
-        {
-            List<JobTarget> targets;
-            using (ActivityStatus.Busy(ActivityStatus.StatusDetail(spec.Noun, "resolving targets")))
+            foreach (var target in targets)
             {
-                targets = ResolveTargets(spec, req, client);
+                Echo.Line($"[dry-run] would {spec.Verb} {spec.Label} {target.Where}", Palette.Ok);
             }
 
-            if (req.DryRun)
-            {
-                foreach (var target in targets)
-                {
-                    Echo.Line($"[dry-run] would {spec.Verb} {spec.Label} {target.Where}", Palette.Ok);
-                }
-
-                return ExitCodes.Ok;
-            }
-
-            if (!req.Silent)
-            {
-                Prompts.ConfirmOrAbort(
-                    string.Join('\n', targets.Select(t => $"  - {spec.Label} {t.Where}")
-                        .Prepend($"About to {spec.Verb} {spec.Label}(s):")
-                        .Append("Are you sure?")),
-                    silent: false,
-                    getEnv: req.GetEnv);
-            }
-
-            return Execute(spec, client, makePowerBi, targets, req.NoWait, cancel) ? ExitCodes.Ok : ExitCodes.Api;
-        }
-        catch (SyncExitException)
-        {
-            throw;
-        }
-        catch (ConfirmationAbortedException exc)
-        {
-            throw SyncCommon.ExitUserAbort(exc);
-        }
-        catch (AuthException exc)
-        {
-            throw SyncCommon.FailAuth(exc);
-        }
-        catch (Exception exc)
-        {
-            throw SyncCommon.ExitError(exc.Message, ExitCodes.Api);
-        }
-    }
-
-    private static List<JobTarget> ResolveTargets(ItemJobSpec spec, ItemJobRequest req, FabricClient client)
-    {
-        ResolvedBundle bundle;
-        try
-        {
-            bundle = SyncCommon.ResolveSyncInputs(
-                CommandMode.Delete,
-                spec.Kind,
-                req.TargetValues,
-                null,
-                req.DryRun,
-                null,
-                req.Manifest,
-                nameFilter: req.NameFilter,
-                listItems: SyncCommon.ListItemsFnForKind(spec.Kind, client),
-                kindLabel: SyncCommon.KindExpandLabels[spec.Kind]);
-        }
-        catch (Exception exc) when (exc is ParseException or ManifestException)
-        {
-            throw SyncCommon.ExitError(exc.Message);
+            return ExitCodes.Ok;
         }
 
-        return !bundle.HasTargets || bundle.Items.Count == 0
-            ? throw SyncCommon.ExitError(MissingTargets)
-            : [.. bundle.Items.Select(item => ResolveTarget(spec, client, item.Target))];
-    }
-
-    private static JobTarget ResolveTarget(ItemJobSpec spec, FabricClient client, Target? target)
-    {
-        if (target?.ItemId is null)
+        if (!req.Silent)
         {
-            throw SyncCommon.ExitError($"{spec.Noun} {spec.Verb} requires concrete targets (workspaceId:itemId or workspaceId:*).");
+            Prompts.ConfirmOrAbort(
+                string.Join('\n', targets.Select(t => $"  - {spec.Label} {t.Where}")
+                    .Prepend($"About to {spec.Verb} {spec.Label}(s):")
+                    .Append("Are you sure?")),
+                silent: false,
+                getEnv: req.GetEnv);
         }
 
-        var item = client.GetItem(target.WorkspaceId, target.ItemId);
-        var expected = SyncCommon.KindExpandLabels[spec.Kind];
-        if (ItemNames.Truthy(item["type"]) is { } type && type != expected)
-        {
-            throw SyncCommon.ExitError($"Target {target.ItemId} type is {PyRepr.Str(type)}; expected {expected}.");
-        }
-
-        return new JobTarget(
-            target,
-            ItemNames.Truthy(item["displayName"]) ?? ItemNames.Truthy(item["name"]) ?? target.ItemId,
-            ItemNames.ResolveWorkspaceName(client, target.WorkspaceId));
+        return Execute(spec, client, makePowerBi, targets, req.NoWait, cancel) ? ExitCodes.Ok : ExitCodes.Api;
     }
 
     /// <summary>Start each job in order (and wait unless <paramref name="noWait"/>); false when any failed.</summary>
