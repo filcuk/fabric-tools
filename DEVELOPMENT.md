@@ -39,9 +39,19 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_exe.ps1
 
 ## Release
 
-1. Raise `Version` in `dotnet/Directory.Build.props`. `setup update` compares it with the release tag, so it must match the tag (without `v`) and be higher than the last release.
-2. Build the exe and attach **both** `fabric-tools.zip` and `fabric-tools.exe` to the release. Versions up to 0.7.0 (Python) only look for `fabric-tools.exe` when updating.
-3. Point the `latest` tag at the release (below) and replace the files on the `latest` release too.
+1. Raise `Version` in `dotnet/Directory.Build.props`. `setup update` compares it with the release tag, so it must be higher than the last release.
+2. Merge, then tag that commit and push the tag. The tag must be `v` plus the version:
+
+   ```powershell
+   git tag v0.8.0
+   git push origin v0.8.0
+   ```
+
+3. [`.github/workflows/release.yml`](.github/workflows/release.yml) tests and builds that commit, then attaches `fabric-tools.zip` and `fabric-tools.exe` to a **draft** pre-release. If the release already exists, it only replaces the files.
+4. Review the notes and publish the draft.
+5. Point the `latest` tag at the release (below) and replace the files on the `latest` release too.
+
+Keep attaching both files while Python versions (0.7.0 and older) are in use: their `setup update` only looks for `fabric-tools.exe`.
 
 ### Point the `latest` tag
 

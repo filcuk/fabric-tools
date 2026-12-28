@@ -1,0 +1,47 @@
+name: release
+
+# Push a version tag (v0.8.0) to build that commit and attach the files to a draft release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches the version
+        run: |
+          $version = ([xml](Get-Content dotnet/Directory.Build.props -Raw)).SelectSingleNode('//Version').InnerText
+          if ($env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match version $version in dotnet/Directory.Build.props"
+          }
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: dotnet/global.json
+
+      - name: Test
+        working-directory: dotnet
+        run: dotnet test -c Release
+
+      - name: Build exe and zip
+        run: powershell -ExecutionPolicy Bypass -File .\scripts\build_exe.ps1
+
+      - name: Attach to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $files = "dist/fabric-tools.zip", "dist/fabric-tools.exe"
+          $existing = gh release list --limit 100 --json tagName --jq ".[].tagName"
+          if ($LASTEXITCODE -ne 0) { throw "Could not list releases" }
+          if ($existing -contains $tag) {
+            gh release upload $tag $files --clobber
+          } else {
+            gh release create $tag $files --draft --prerelease --verify-tag --generate-notes --title "Fabric Tools $tag"
+          }
