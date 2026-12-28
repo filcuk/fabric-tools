@@ -69,14 +69,14 @@ public static class PipelineParameters
 
     private static JsonNode Value(JobParameter parameter, string declared)
     {
-        // A suffix must agree with the declaration; secure strings take :string.
+        // A suffix must agree with the declaration; secure strings take :string, and a whole number fits a float.
         var asCli = declared switch
         {
             "securestring" => "string",
             "string" or "int" or "float" or "bool" => declared,
             _ => null,
         };
-        if (parameter.Type is { } given && given != asCli)
+        if (parameter.Type is { } given && given != asCli && !(given == "int" && asCli == "float"))
         {
             throw new ParseException($"--parameter {parameter.Name}: the pipeline declares it as {declared}, not {given}.");
         }

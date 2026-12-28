@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using FabricTools.Parsing;
 
@@ -81,6 +82,29 @@ public static class ItemJobParameters
             "bool" when bool.TryParse(raw, out var flag) => JsonValue.Create(flag),
             _ => throw new ParseException($"--parameter {parameter.Name}: '{parameter.Raw}' is not a valid {type}."),
         };
+    }
+
+    /// <summary>
+    /// Parameters stored in a <c>.ftdep</c> entry: strings stay untyped, numbers become <c>int</c> / <c>float</c>, booleans
+    /// <c>bool</c>; arrays and objects (pipelines) are kept as JSON text.
+    /// </summary>
+    public static List<JobParameter> FromManifest(JsonObject? parameters) =>
+        [.. (parameters ?? []).Select(pair => pair.Value?.GetValueKind() switch
+        {
+            JsonValueKind.String => new JobParameter(pair.Key, null, pair.Value!.GetValue<string>()),
+            JsonValueKind.True or JsonValueKind.False => new JobParameter(pair.Key, "bool", pair.Value!.ToJsonString()),
+            JsonValueKind.Number => new JobParameter(
+                pair.Key,
+                long.TryParse(pair.Value!.ToJsonString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out _) ? "int" : "float",
+                pair.Value!.ToJsonString()),
+            _ => new JobParameter(pair.Key, null, pair.Value?.ToJsonString() ?? string.Empty),
+        })];
+
+    /// <summary><paramref name="entry"/> with each name from <paramref name="cli"/> replaced (or added); CLI wins.</summary>
+    public static List<JobParameter> Merge(IReadOnlyList<JobParameter> entry, IReadOnlyList<JobParameter> cli)
+    {
+        var given = cli.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        return [.. entry.Where(p => !given.Contains(p.Name)), .. cli];
     }
 
     /// <summary><c>a=1, b=x</c> for confirm and dry-run lines.</summary>

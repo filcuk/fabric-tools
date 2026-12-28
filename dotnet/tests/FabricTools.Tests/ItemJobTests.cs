@@ -127,6 +127,7 @@ public class ItemJobTests
         bool noWait = false,
         bool readOnly = false,
         IReadOnlyList<string>? parameters = null,
+        string? manifest = null,
         Func<FabricClient>? makeClient = null,
         CancellationToken cancel = default) =>
         ItemJobRunner.RunItemJobCommand(
@@ -139,6 +140,7 @@ public class ItemJobTests
                 DryRun = dryRun,
                 NoWait = noWait,
                 Parameters = parameters,
+                Manifest = manifest,
                 GetEnv = name => readOnly && name == ReadOnlyGuard.ReadOnlyEnv ? "1" : null,
             },
             makeClient ?? fake.Http.Fabric,
@@ -493,6 +495,52 @@ public class ItemJobTests
         Assert.Equal(2, fake.Http.Requests.Count(r => r.Path.EndsWith("/getDefinition", StringComparison.Ordinal)));
         Assert.Contains("· parameters: n=2", scope.Out.Output, StringComparison.Ordinal);
         Assert.Empty(fake.Started);
+    }
+
+    [Fact]
+    public void ManifestParametersApplyPerEntryAndCliWins()
+    {
+        using var tmp = new TempDir();
+        using var scope = new ConsoleScope();
+        var fake = new Fake { Type = "Notebook" };
+        var manifest = tmp.Write("runs.ftdep", $$$"""
+            {"schemaVersion": 3, "kind": "pack", "entries": [
+              {"kind": "notebook", "workspaceId": "{{{WS}}}", "itemId": "{{{A}}}", "file": "a.ipynb", "parameters": {"env": "dev", "n": 5, "debug": true}},
+              {"kind": "notebook", "workspaceId": "{{{WS}}}", "itemId": "{{{B}}}", "file": "b.ipynb"}]}
+            """);
+        Assert.Equal(ExitCodes.Ok, Run(fake, ItemJobSpecs.NotebookRun, target: null, manifest: manifest, parameters: ["env=prod"]));
+        var bodies = fake.Http.Requests.Where(r => r.Path.EndsWith("/jobs/RunNotebook/instances", StringComparison.Ordinal)).Select(r => r.Json!.ToJsonString()).ToList();
+        Assert.Equal(
+            [
+                """{"executionData":{"parameters":{"n":{"value":5,"type":"int"},"debug":{"value":true,"type":"bool"},"env":{"value":"prod","type":"string"}}}}""",
+                """{"executionData":{"parameters":{"env":{"value":"prod","type":"string"}}}}""",
+            ],
+            bodies);
+    }
+
+    [Fact]
+    public void ManifestParametersShowPerTargetAndTargetFlagIgnoresThem()
+    {
+        using var tmp = new TempDir();
+        var fake = new Fake { Definition = Declared };
+        var manifest = tmp.Write("runs.ftdep", $$$"""
+            {"schemaVersion": 3, "kind": "pack", "entries": [
+              {"kind": "pipeline", "workspaceId": "{{{WS}}}", "itemId": "{{{A}}}", "file": "a.DataPipeline", "parameters": {"f": 2, "arr": ["x"]}},
+              {"kind": "pipeline", "workspaceId": "{{{WS}}}", "itemId": "{{{B}}}", "file": "b.DataPipeline"}]}
+            """);
+        using (var scope = new ConsoleScope())
+        {
+            Assert.Equal(ExitCodes.Ok, Run(fake, ItemJobSpecs.PipelineRun, target: null, manifest: manifest, dryRun: true));
+            var output = Echo.StripAnsi(scope.Out.Output);
+            Assert.Contains("Load Sales (aaaaaaa) in Dev (1111111) · parameters: f=2, arr=[\"x\"]", output, StringComparison.Ordinal);
+            Assert.Contains("Load Stock (bbbbbbb) in Dev (1111111)\n", output.Replace("\r", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+        }
+
+        using (var scope = new ConsoleScope())
+        {
+            Assert.Equal(ExitCodes.Ok, Run(fake, ItemJobSpecs.PipelineRun, manifest: manifest, dryRun: true));
+            Assert.DoesNotContain("parameters:", scope.Out.Output, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

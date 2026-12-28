@@ -145,14 +145,16 @@ public static class ItemJobRunner
         IDesktopNotifier? notifier,
         CancellationToken cancel)
     {
-        // Built before dry-run and confirm, so a value that does not fit fails before anything starts.
-        var executionData = targets.Select(t => ExecutionDataFor(spec, client, t, parameters)).ToList();
-        var suffix = parameters.Count > 0 ? $" · parameters: {ItemJobParameters.Display(parameters)}" : string.Empty;
+        // Entry parameters (from -m) with -p on top; built before dry-run and confirm, so a value that does not fit fails
+        // before anything starts.
+        var perTarget = targets.Select(t => ItemJobParameters.Merge(t.Parameters ?? [], parameters)).ToList();
+        var executionData = targets.Select((t, i) => ExecutionDataFor(spec, client, t, perTarget[i])).ToList();
+        string Suffix(int i) => perTarget[i].Count > 0 ? $" · parameters: {ItemJobParameters.Display(perTarget[i])}" : string.Empty;
         if (req.DryRun)
         {
-            foreach (var target in targets)
+            for (var i = 0; i < targets.Count; i++)
             {
-                Echo.Line($"[dry-run] would {spec.Verb} {spec.Label} {target.Where}{suffix}", Palette.Ok);
+                Echo.Line($"[dry-run] would {spec.Verb} {spec.Label} {targets[i].Where}{Suffix(i)}", Palette.Ok);
             }
 
             return ExitCodes.Ok;
@@ -161,7 +163,7 @@ public static class ItemJobRunner
         if (!req.Silent)
         {
             Prompts.ConfirmOrAbort(
-                string.Join('\n', targets.Select(t => $"  - {spec.Label} {t.Where}{suffix}")
+                string.Join('\n', targets.Select((t, i) => $"  - {spec.Label} {t.Where}{Suffix(i)}")
                     .Prepend($"About to {spec.Verb} {spec.Label}(s):")
                     .Append("Are you sure?")),
                 silent: false,

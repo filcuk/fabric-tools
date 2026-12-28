@@ -107,6 +107,14 @@ fabric-tools semantic-model watch -t <workspaceId>:<modelId>
 
 `-p` / `--parameter` takes `name=value` or `name:type=value` (`string`, `int`, `float`, `bool`), one per flag. Pipelines take values as their parameters are declared (including JSON for array / object parameters), so the type can be left out: `fabric-tools pipeline run -t <workspaceId>:<pipelineId> -p days=7 -p tables='["a","b"]'`.
 
+Notebook and pipeline entries in a `.ftdep` can keep their own parameters, used by `run -m` (a `-p` with the same name wins):
+
+```json
+{"kind": "pipeline", "workspaceId": "…", "itemId": "…", "file": "Load.DataPipeline", "parameters": {"days": 7, "tables": ["a", "b"]}}
+```
+
+Manifests are plain text, so do not store secrets in `parameters`.
+
 Add `--notify` to `run`, `refresh` or `watch` for a Windows notification when it finishes.
 
 _Semantic model history needs write permission on the model._
