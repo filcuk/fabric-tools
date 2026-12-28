@@ -100,7 +100,7 @@ public static class ItemJobRunner
         try
         {
             // Reject bad selectors and a stray --filter before signing in.
-            SyncCommon.CliNeedsWildcardExpand(null, req.TargetValues, CommandMode.Delete, req.NameFilter);
+            SyncCommon.CliNeedsWildcardExpand(null, req.TargetValues, CommandMode.Delete, req.NameFilter, spec.Kind);
         }
         catch (ParseException exc)
         {

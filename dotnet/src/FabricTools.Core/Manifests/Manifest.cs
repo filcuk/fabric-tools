@@ -203,7 +203,10 @@ public static class Manifest
         foreach (var entry in manifest.Entries)
         {
             var origin = entry.HasOrigin ? new Target(entry.OriginWorkspaceId!, entry.OriginItemId) : null;
-            items.Add(new WorkItem(new Target(entry.WorkspaceId, entry.ItemId), entry.File, origin));
+
+            // Manifest files always name the artifact; a trailing separator would mean a folder to put it in.
+            var file = entry.File is null ? null : PyPath.Normalize(entry.File);
+            items.Add(new WorkItem(new Target(entry.WorkspaceId, entry.ItemId), file, origin));
             names.Add(entry.DisplayName);
         }
 

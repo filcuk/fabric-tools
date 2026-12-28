@@ -11,8 +11,8 @@ namespace FabricTools.Sync;
 public static class FabricConfirm
 {
     /// <summary>
-    /// Normalize explicit download paths with <paramref name="normalize"/>, or fill them all from remote display names
-    /// plus <paramref name="extension"/>. Mixing explicit and default paths is an error.
+    /// Normalize explicit download paths with <paramref name="normalize"/>; items without a path, or with a folder, get
+    /// the remote display name plus <paramref name="extension"/>.
     /// </summary>
     public static List<WorkItem> ResolveDownloadFiles(
         FabricClient client,
@@ -21,26 +21,12 @@ public static class FabricConfirm
         string extension,
         Func<string, string> normalize)
     {
-        if (items.Count == 0)
+        using (items.Any(i => LocalPaths.NeedsRemoteName(i.File, normalize))
+            ? ActivityStatus.Busy(ActivityStatus.StatusDetail(kind.StatusLabel, "resolving download paths"))
+            : null)
         {
-            return [.. items];
-        }
-
-        if (items.All(i => i.File is not null))
-        {
-            return ConfirmText.NormalizeExplicitDownloadFiles(items, normalize);
-        }
-
-        if (items.Any(i => i.File is not null))
-        {
-            throw new InvalidOperationException("download work items must all omit --target path or all provide it");
-        }
-
-        using (ActivityStatus.Busy(ActivityStatus.StatusDetail(kind.StatusLabel, "resolving download paths")))
-        {
-            var names = items.Select(i => i.Target is { ItemId: not null } t ? ItemNames.ItemDisplayName(client, t) : kind.DefaultName);
-            var paths = LocalPaths.DefaultDownloadPaths(names, extension);
-            return [.. items.Select((item, index) => item with { File = paths[index] })];
+            return LocalPaths.ResolveDownloadFiles(
+                items, extension, normalize, t => t.ItemId is null ? kind.DefaultName : ItemNames.ItemDisplayName(client, t));
         }
     }
 

@@ -55,7 +55,7 @@ list APIs for gen1 / paginated reports); zero matches is an error. Manifests sta
 
 | Mode | `--origin` / `-o` | `--target` / `-t` |
 |------|-------------------|-------------------|
-| download | required remote | optional local path |
+| download | required remote | optional local path, or a folder ending in `\` or `/` (default: remote name in the current folder) |
 | deploy | required local path or remote | required remote |
 | compare | required local path or remote | required remote |
 | delete | not used | required remote |
@@ -76,6 +76,10 @@ list APIs for gen1 / paginated reports); zero matches is an error. Manifests sta
 | `--cells` | `-c` | notebook deploy | 1-based cell indices |
 | `--remap` | `-r` | deploy (selected kinds) | GUID map JSON |
 | `--publish` | `-p` | dataflow deploy | Apply Changes after deploy |
+
+## Disabled flags
+
+A `/` after the dashes turns an option off without deleting it: `-/t <value>`, `--/target=<value>`, `-/s`, `--/dry-run`. The option and its value are removed before parsing, as if never typed (a spaced CSV value `a, b, c` goes with it). An unknown name after the slash is still a usage error (`No such option: -/x`); tokens after `--` are never touched.
 
 ## Inspect
 

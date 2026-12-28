@@ -115,17 +115,51 @@ public class ParsingTests
     }
 
     [Theory]
-    [InlineData(".")]
-    [InlineData(".\\")]
-    [InlineData("./")]
-    [InlineData("..")]
-    [InlineData("out\\..")]
-    [InlineData("C:\\")]
-    public void Download_TargetWithoutName_FailsBeforeAuth(string path)
+    [InlineData(".", ".\\")]
+    [InlineData(".\\", ".\\")]
+    [InlineData("./", ".\\")]
+    [InlineData("..", "..\\")]
+    [InlineData("out\\..", "out\\..\\")]
+    [InlineData("C:\\", "C:\\")]
+    [InlineData(".\\out\\", "out\\")]
+    [InlineData("out/", "out\\")]
+    public void Download_TargetFolder_IsMarked(string path, string expected)
+    {
+        var items = EndpointParser.BuildWorkItemsFromCli(CommandMode.Download, [$"{WS}:{A}"], [path], dryRun: false);
+        Assert.Equal(expected, items[0].File);
+    }
+
+    [Fact]
+    public void Download_TargetBareDrive_FailsBeforeAuth()
     {
         var exc = Assert.Throws<ParseException>(() =>
-            EndpointParser.BuildWorkItemsFromCli(CommandMode.Download, [$"{WS}:{A}"], [path], dryRun: false));
-        Assert.Contains("must name the artifact, not a folder", exc.Message, StringComparison.Ordinal);
+            EndpointParser.BuildWorkItemsFromCli(CommandMode.Download, [$"{WS}:{A}"], ["C:"], dryRun: false));
+        Assert.Contains("must name the artifact or a folder", exc.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CompareAndDeploy_DropTrailingSeparator()
+    {
+        foreach (var mode in new[] { CommandMode.Compare, CommandMode.Deploy })
+        {
+            var items = EndpointParser.BuildWorkItemsFromCli(mode, [$"{WS}:{A}"], ["etl.Notebook\\"], dryRun: false);
+            Assert.Equal("etl.Notebook", items[0].File);
+        }
+    }
+
+    [Fact]
+    public void ResolveDownloadFiles_UsesRemoteNamePerFolder()
+    {
+        var remote = new Target(WS, A);
+        string?[] files = [null, "a\\", "a\\", "b\\", "..\\", "named", "x.ipynb\\"];
+        var items = LocalPaths.ResolveDownloadFiles(
+            [.. files.Select(f => new WorkItem(remote, f))],
+            ".ipynb",
+            path => LocalPaths.EnsureKindPathSuffix(path, ".ipynb"),
+            _ => "NB");
+        Assert.Equal(
+            ["NB.ipynb", "a\\NB.ipynb", "a\\NB (2).ipynb", "b\\NB.ipynb", "..\\NB.ipynb", "named.ipynb", "x.ipynb"],
+            items.Select(i => i.File));
     }
 
     [Theory]
@@ -145,6 +179,68 @@ public class ParsingTests
             var items = EndpointParser.BuildWorkItemsFromCli(mode, [$"{WS}:{A}"], ["one.ipynb"], dryRun: false);
             Assert.Equal([new WorkItem(new Target(WS, A), "one.ipynb")], items);
         }
+    }
+
+    [Theory]
+    [InlineData($"{WS}/dataflows/{A}")]
+    [InlineData($"/{WS}/dataflows/{A}")]
+    [InlineData($"groups/{WS}/reports/{A}/ReportSection1")]
+    [InlineData($"https://app.fabric.microsoft.com/groups/{WS}/synapsenotebooks/{A}?experience=fabric-developer")]
+    [InlineData($"https://app.powerbi.com/groups/{WS}/reports/{A}/ReportSection?ctid=x#frag")]
+    [InlineData($"https://api.fabric.microsoft.com/v1/workspaces/{WS}/notebooks/{A}")]
+    [InlineData($"https://api.powerbi.com/v1.0/myorg/groups/{WS}/datasets/{A}/refreshes")]
+    [InlineData($"HTTPS://APP.FABRIC.MICROSOFT.COM/GROUPS/{WS}/NOTEBOOKS/{A}")]
+    public void ParseTargets_LinkSelectors(string value)
+    {
+        Assert.Equal([new Target(WS, A)], EndpointParser.ParseTargetValues([value]));
+        Assert.Equal([new Target(WS, A)], EndpointParser.ParseOriginValues([value]));
+    }
+
+    [Fact]
+    public void ParseTargets_LinkNormalizesUppercaseGuids()
+    {
+        var value = $"{WS.ToUpperInvariant()}/dataflows/{A.ToUpperInvariant()}";
+        Assert.Equal([new Target(WS, A)], EndpointParser.ParseTargetValues([value]));
+    }
+
+    [Fact]
+    public void ParseTargets_LinkThenBareGuidInheritsWorkspace()
+    {
+        Assert.Equal(
+            [new Target(WS, A), new Target(WS, B)],
+            EndpointParser.ParseTargetValues([$"https://app.powerbi.com/groups/{WS}/reports/{A}, {B}"]));
+    }
+
+    [Theory]
+    [InlineData($"{WS}/")]
+    [InlineData($"groups/{WS}/list")]
+    [InlineData($"https://app.fabric.microsoft.com/groups/{WS}/list?experience=fabric-developer")]
+    public void ParseTargets_WorkspaceLinkIsCreateTarget(string value)
+    {
+        Assert.Equal([new Target(WS)], EndpointParser.ParseTargetValues([value]));
+        var exc = Assert.Throws<ParseException>(() => EndpointParser.ParseOriginValues([value]));
+        Assert.Contains("missing artifact id", exc.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData($"https://app.fabric.microsoft.com/groups/me/synapsenotebooks/{A}", "My workspace")]
+    [InlineData("https://app.fabric.microsoft.com/home", "invalid --target remote selector")]
+    public void ParseTargets_UnparsedWebUrlIsError(string value, string expected)
+    {
+        var exc = Assert.Throws<ParseException>(() => EndpointParser.ParseTargetValues([value]));
+        Assert.Contains(expected, exc.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData($"{WS}/one.ipynb")]
+    [InlineData($"exports/{WS}/notebooks/{A}")]
+    [InlineData($"{WS}/notebooks/{A}/ETL.ipynb")]
+    [InlineData($"v1/{WS}/notebooks/{A}")]
+    public void ParseTargets_LocalPathsWithGuidFoldersStayPaths(string value)
+    {
+        var classified = EndpointParser.ClassifyCliEndpoints(null, [value], CommandMode.Download);
+        Assert.Empty(classified.TargetRemotes);
+        Assert.Single(classified.TargetPaths);
     }
 
     [Fact]

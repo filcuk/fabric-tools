@@ -59,7 +59,7 @@ internal static class InspectCommand
 
     private static Command ItemGet()
     {
-        var target = RequiredText("--target", "-t", $"Workspace and item as {HelpProse.Metavar("workspaceId:itemId")}.");
+        var target = RequiredText("--target", "-t", $"Workspace and item as {HelpProse.Metavar("workspaceId:itemId")}, or a Fabric / Power BI item URL.");
         var command = new Command("get", "Show detailed information for one Fabric item.") { target }
             .WithShortHelp("-t <workspaceId:itemId>  Show detailed information for one item.");
         command.SetAction(parse => InspectRunner.GetItem(parse.GetValue(target)!, MakeClient));

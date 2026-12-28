@@ -338,6 +338,29 @@ public class ReportTests
     }
 
     [Fact]
+    public void DownloadIntoFolderKeepsModelAndShortcutTogether()
+    {
+        using var tmp = new TempDir();
+        var fake = new Fake();
+        using var scope = new ConsoleScope();
+        var code = ReportSync.RunReportCommand(
+            new SyncRequest
+            {
+                Mode = CommandMode.Download,
+                OriginValues = [$"{WS}:{Report}"],
+                TargetValues = [tmp.Combine("out") + "\\"],
+                Silent = true,
+                GetEnv = _ => null,
+            },
+            makeClient: () => fake.Client,
+            makePowerBi: fake.PowerBi);
+        Assert.Equal(ExitCodes.Ok, code);
+        Assert.True(File.Exists(tmp.Combine("out/FromOrigin.Report/definition.pbir")));
+        Assert.True(File.Exists(tmp.Combine("out/FromOrigin.SemanticModel/definition/model.tmdl")));
+        Assert.True(File.Exists(tmp.Combine("out/FromOrigin.pbip")));
+    }
+
+    [Fact]
     public void DownloadUnboundNotesModelNotIncluded()
     {
         using var tmp = new TempDir();

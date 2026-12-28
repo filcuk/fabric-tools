@@ -105,9 +105,14 @@ public static class EndpointParser
     /// <summary>
     /// Classify <c>--origin</c> or <c>--target</c> values as remotes or paths. Each flag occurrence
     /// must be all remotes or all paths; across occurrences the result must be one kind too.
+    /// <paramref name="markFolders"/> keeps folder paths recognisable (see <see cref="LocalPaths.MarkFolder"/>).
     /// </summary>
     public static (List<Target> Remotes, List<string> Paths) ClassifyEndpointValues(
-        IReadOnlyList<string>? values, string option, bool allowCreate)
+        IReadOnlyList<string>? values,
+        string option,
+        bool allowCreate,
+        SelectorKindCheck? kindCheck = null,
+        bool markFolders = false)
     {
         var remotes = new List<Target>();
         var paths = new List<string>();
@@ -119,7 +124,7 @@ public static class EndpointParser
         string? kind = null;
         foreach (var raw in values)
         {
-            var (pieceRemotes, piecePaths) = ClassifyOneFlagValue(raw, option, allowCreate);
+            var (pieceRemotes, piecePaths) = ClassifyOneFlagValue(raw, option, allowCreate, kindCheck, markFolders);
             if (pieceRemotes.Count > 0 && piecePaths.Count > 0)
             {
                 throw new ParseException($"{option} value mixes remote selectors and local paths: '{raw}'");
@@ -152,14 +157,19 @@ public static class EndpointParser
 
     /// <summary>
     /// Classify CLI <c>--origin</c> / <c>--target</c> for <paramref name="mode"/>. Deploy allows
-    /// workspace-only (create) remotes on either flag.
+    /// workspace-only (create) remotes on either flag. <paramref name="kindCheck"/> validates the
+    /// type segment of link selectors (see <see cref="SelectorSlugs"/>).
     /// </summary>
     public static ClassifiedEndpoints ClassifyCliEndpoints(
-        IReadOnlyList<string>? originValues, IReadOnlyList<string>? targetValues, CommandMode mode)
+        IReadOnlyList<string>? originValues,
+        IReadOnlyList<string>? targetValues,
+        CommandMode mode,
+        SelectorKindCheck? kindCheck = null)
     {
         var allowCreate = mode == CommandMode.Deploy;
-        var (originRemotes, originPaths) = ClassifyEndpointValues(originValues, "--origin", allowCreate);
-        var (targetRemotes, targetPaths) = ClassifyEndpointValues(targetValues, "--target", allowCreate);
+        var (originRemotes, originPaths) = ClassifyEndpointValues(originValues, "--origin", allowCreate, kindCheck);
+        var (targetRemotes, targetPaths) = ClassifyEndpointValues(
+            targetValues, "--target", allowCreate, kindCheck, markFolders: mode == CommandMode.Download);
         return new ClassifiedEndpoints(originRemotes, originPaths, targetRemotes, targetPaths);
     }
 
@@ -459,18 +469,17 @@ public static class EndpointParser
     }
 
     /// <summary>
-    /// Download <c>--target</c> names the artifact, so a path with no last segment (<c>.</c>, <c>.\</c>, a drive
-    /// root) or ending in <c>..</c> cannot take the kind extension. Checked here so it fails before sign-in.
+    /// Download <c>--target</c> names the artifact or a folder; a bare drive (<c>C:</c>) is neither.
+    /// Checked here so it fails before sign-in.
     /// </summary>
     private static void RequireNamedDownloadPaths(IReadOnlyList<string> paths)
     {
         foreach (var path in paths)
         {
-            var name = PyPath.Name(path);
-            if (name.Length == 0 || name == "..")
+            if (PyPath.Name(path).Length == 0 && !LocalPaths.IsFolder(path))
             {
                 throw new ParseException(
-                    $"download --target must name the artifact, not a folder: '{path}' (omit --target to use the remote name)");
+                    $"download --target must name the artifact or a folder: '{path}' (omit --target to use the current folder)");
             }
         }
     }
@@ -560,7 +569,8 @@ public static class EndpointParser
         }
     }
 
-    private static (List<Target> Remotes, List<string> Paths) ClassifyOneFlagValue(string raw, string option, bool allowCreate)
+    private static (List<Target> Remotes, List<string> Paths) ClassifyOneFlagValue(
+        string raw, string option, bool allowCreate, SelectorKindCheck? kindCheck, bool markFolders)
     {
         var pieces = SplitCsv(raw);
         if (pieces.Count == 0)
@@ -574,7 +584,7 @@ public static class EndpointParser
 
         foreach (var piece in pieces)
         {
-            var remote = TryParseRemoteToken(piece, allowCreate, currentWs, option);
+            var remote = TryParseRemoteToken(piece, allowCreate, currentWs, option, kindCheck);
             if (remote is not null)
             {
                 remotes.Add(remote);
@@ -588,10 +598,10 @@ public static class EndpointParser
 
             if (LooksLikeFailedRemote(piece))
             {
-                throw new ParseException($"invalid {option} remote selector: '{piece}'");
+                throw new ParseException($"invalid {option} remote selector: '{piece}'{SelectorPath.FailureHint(piece)}");
             }
 
-            paths.Add(PyPath.Normalize(piece));
+            paths.Add(markFolders ? LocalPaths.MarkFolder(piece) : PyPath.Normalize(piece));
             currentWs = null;
         }
 
@@ -612,6 +622,11 @@ public static class EndpointParser
     private static bool LooksLikeFailedRemote(string piece)
     {
         var text = piece.Trim();
+        if (SelectorPath.IsWebUrl(text))
+        {
+            return true;
+        }
+
         var colon = text.IndexOf(':', StringComparison.Ordinal);
         if (colon < 0)
         {
@@ -621,12 +636,33 @@ public static class EndpointParser
         return PyUuid.IsUuid(text[..colon].Trim()) && text[(colon + 1)..].Trim().Length > 0;
     }
 
-    private static Target? TryParseRemoteToken(string piece, bool allowCreate, string? currentWs, string option)
+    private static Target? TryParseRemoteToken(
+        string piece, bool allowCreate, string? currentWs, string option, SelectorKindCheck? kindCheck)
     {
         var text = piece.Trim();
         if (text.Length == 0)
         {
             return null;
+        }
+
+        if (SelectorPath.TryParse(text) is { } link)
+        {
+            if (link.ItemId is not null)
+            {
+                if (kindCheck is not null && link.Slug is not null)
+                {
+                    SelectorSlugs.Check(link.Slug, piece, option, kindCheck);
+                }
+
+                return new Target(link.WorkspaceId, link.ItemId);
+            }
+
+            if (!allowCreate)
+            {
+                throw new ParseException($"{option} requires workspace:artifact; missing artifact id on '{piece}'");
+            }
+
+            return new Target(link.WorkspaceId);
         }
 
         var colon = text.IndexOf(':', StringComparison.Ordinal);

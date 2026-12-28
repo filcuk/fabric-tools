@@ -221,7 +221,7 @@ public static class SyncOrchestrator
     {
         TClient? expandClient = null;
         ResolvedBundle bundle;
-        if (SyncCommon.CliNeedsWildcardExpand(req.OriginValues, req.TargetValues, req.Mode, req.NameFilter))
+        if (SyncCommon.CliNeedsWildcardExpand(req.OriginValues, req.TargetValues, req.Mode, req.NameFilter, spec.Kind))
         {
             expandClient = SyncCommon.OpenClient(spec.MakeClient);
             var listItems = SyncCommon.ListItemsFnForKind(spec.Kind, expandClient);
@@ -316,8 +316,13 @@ public static class SyncOrchestrator
 
             using (ActivityStatus.Busy(ActivityStatus.StatusDetail(spec.StatusLabel, "checking")))
             {
-                results = req.Mode == CommandMode.Download && req.HasFiles ? CheckDownloadPaths(spec, req, client!) : [];
-                results.AddRange(spec.RunDryRun(client, req));
+                results = spec.RunDryRun(client, req);
+
+                // A failed remote has no name to build a default path from (the lookup would fall back to the item id).
+                if (req.Mode == CommandMode.Download && (results.All(r => r.Ok) || req.Items.All(i => i.File is not null && !LocalPaths.IsFolder(i.File))))
+                {
+                    results = [.. CheckDownloadPaths(spec, req, client!), .. results];
+                }
             }
         }
         catch (SyncExitException)
@@ -327,6 +332,10 @@ public static class SyncOrchestrator
         catch (AuthException exc)
         {
             throw SyncCommon.FailAuth(exc);
+        }
+        catch (ParseException exc)
+        {
+            throw SyncCommon.ExitError(exc.Message);
         }
         catch (Exception exc)
         {
@@ -356,7 +365,8 @@ public static class SyncOrchestrator
             spec.DryRunNotes?.Invoke(req);
         }
 
-        if (!failed && req.HasTargets && (req.HasFiles || req.HasOrigins))
+        // Every download item has a path by now, given or default.
+        if (!failed && req.HasTargets && (req.HasFiles || req.HasOrigins || req.Mode == CommandMode.Download))
         {
             ResolveDisplayNames(spec, req);
             WriteManifest(spec, req, displayNames: req.DisplayNames);
@@ -367,8 +377,8 @@ public static class SyncOrchestrator
     }
 
     /// <summary>
-    /// Dry-run lines for explicit download paths. They are destinations, so they need not exist or hold a valid
-    /// definition; only a file where a folder is needed (or the reverse) fails.
+    /// Dry-run lines for download paths, given or default. They are destinations, so they need not exist or hold a
+    /// valid definition; only a file where a folder is needed (or the reverse) fails.
     /// </summary>
     private static List<CheckResult> CheckDownloadPaths<TClient>(KindSpec<TClient> spec, SyncRequest req, TClient client)
         where TClient : class, IServiceClient

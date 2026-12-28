@@ -367,6 +367,9 @@ public class PaginatedReportTests
         var fake = new Fake();
         var target = new Target(WS, Report);
         Assert.Equal("Sales.rdl", PowerBiConfirm.ResolveDownloadFiles(fake.Client, PaginatedReportOps.Kind, [new WorkItem(target, null)])[0].File);
+        Assert.Equal(
+            "out\\Sales.rdl",
+            PowerBiConfirm.ResolveDownloadFiles(fake.Client, PaginatedReportOps.Kind, [new WorkItem(target, "out\\")])[0].File);
         Assert.Equal("Orders.rdl", PowerBiConfirm.ResolveDownloadFiles(fake.Client, PaginatedReportOps.Kind, [new WorkItem(target, "Orders")])[0].File);
     }
 
@@ -421,6 +424,17 @@ public class PaginatedReportTests
         var code = fake.Run(new SyncRequest { Mode = CommandMode.Delete, TargetValues = [$"{WS}:*"], Silent = true, GetEnv = _ => null });
         Assert.Equal(ExitCodes.Ok, code);
         Assert.Equal([Report], fake.Deleted);
+    }
+
+    [Fact]
+    public void DryRunDownloadShowsDefaultPath()
+    {
+        var fake = new Fake();
+        using var scope = new ConsoleScope();
+        var code = fake.Run(new SyncRequest { Mode = CommandMode.Download, OriginValues = [$"{WS}:{Report}"], DryRun = true });
+        Assert.Equal(ExitCodes.Ok, code);
+        Assert.Contains("local ok: Sales.rdl (will be created)", Clean(scope.Out.Output), StringComparison.Ordinal);
+        Assert.Equal(0, fake.Exports);
     }
 
     [Fact]

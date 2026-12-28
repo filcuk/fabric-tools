@@ -8,26 +8,13 @@ namespace FabricTools.Sync;
 /// <summary>Download paths and prompts shared by the kinds that only use the Power BI API (mirrors <c>confirm.py</c>).</summary>
 public static class PowerBiConfirm
 {
-    /// <summary>Normalize explicit download paths, or fill them all from remote names.</summary>
+    /// <summary>Normalize explicit download paths; items without a path, or with a folder, get the remote name.</summary>
     public static List<WorkItem> ResolveDownloadFiles(PowerBiClient client, PowerBiItemKind kind, IReadOnlyList<WorkItem> items)
     {
-        if (items.All(i => i.File is not null))
+        using (items.Any(i => LocalPaths.NeedsRemoteName(i.File, kind.EnsurePath)) ? Busy(kind, "resolving download paths") : null)
         {
-            return ConfirmText.NormalizeExplicitDownloadFiles(items, kind.EnsurePath);
-        }
-
-        if (items.Any(i => i.File is not null))
-        {
-            throw new InvalidOperationException("download work items must all omit --target path or all provide it");
-        }
-
-        using (Busy(kind, "resolving download paths"))
-        {
-            var names = items.Select(i => i.Target is { } target
-                ? PowerBiNames.DisplayName(client, kind, target)
-                : kind.DefaultName);
-            var paths = LocalPaths.DefaultDownloadPaths(names, kind.Extension);
-            return [.. items.Select((item, index) => item with { File = paths[index] })];
+            return LocalPaths.ResolveDownloadFiles(
+                items, kind.Extension, kind.EnsurePath, t => PowerBiNames.DisplayName(client, kind, t));
         }
     }
 
