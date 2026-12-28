@@ -1,0 +1,5 @@
+# LF everywhere, whatever core.autocrlf says: `dotnet format` checks line endings, and tests compare exact text.
+* text=auto eol=lf
+*.avif binary
+*.ico binary
+*.png binary
