@@ -49,6 +49,8 @@ Each word gets its own initial, and no command has both flags of a pair:
 - `-r`: `--remap` (deploy commands, `pack deploy`) and `--role`
   (`semantic-model role member add|remove`)
 - `-c`: `--cells` (`notebook deploy`) and `--check` (`setup update`)
+- `-p`: `--publish` (`dataflow deploy`, `pack deploy`) and `--parameter`
+  (`notebook run`, `pipeline run`)
 
 If a command ever needs both flags of a pair, one of them must change.
 

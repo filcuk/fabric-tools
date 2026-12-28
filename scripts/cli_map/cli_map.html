@@ -256,6 +256,7 @@ const ALLOWED_SHARED = {
   "-e": { why: "exclude the paired model / report", longs: ["--exclude-model", "--exclude-report"] },
   "-r": { why: "never on the same command (deploy vs role member)", longs: ["--remap", "--role"] },
   "-c": { why: "never on the same command (notebook deploy vs setup update)", longs: ["--cells", "--check"] },
+  "-p": { why: "never on the same command (deploy vs run)", longs: ["--publish", "--parameter"] },
 };
 
 /** Per-command issues ({cmd: [{long, type, msg}]}), the global list and the letter / long indexes. */
