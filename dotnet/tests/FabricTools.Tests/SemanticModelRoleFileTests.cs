@@ -2,6 +2,9 @@ using System.Text.Json.Nodes;
 using FabricTools.Cli;
 using FabricTools.Cli.Commands;
 using FabricTools.Compat;
+using FabricTools.Manifests;
+using FabricTools.Parsing;
+using FabricTools.Sync;
 using FabricTools.Sync.Kinds;
 using FabricTools.Ui;
 using FabricTools.Xmla;
@@ -81,7 +84,8 @@ public sealed class SemanticModelRoleFileTests : IDisposable
         bool includeMembers = false,
         bool dryRun = false,
         bool silent = true,
-        Func<string, string?>? getEnv = null) =>
+        Func<string, string?>? getEnv = null,
+        string? manifest = null) =>
         SemanticModelRoleFileSync.RunRoleFileCommand(
             new SemanticModelRoleFileRequest
             {
@@ -92,6 +96,7 @@ public sealed class SemanticModelRoleFileTests : IDisposable
                 IncludeMembers = includeMembers,
                 DryRun = dryRun,
                 Silent = silent,
+                Manifest = manifest,
                 GetEnv = getEnv ?? NoEnv,
             },
             roles,
@@ -272,6 +277,129 @@ public sealed class SemanticModelRoleFileTests : IDisposable
             SemanticModelCommand.MakeRoleClient = null;
             SemanticModelCommand.GetEnv = null;
         }
+    }
+
+    [Fact]
+    public void ManifestEntriesKeepRoleOptions()
+    {
+        var file = WriteRoles("sales.roles.json", Readers);
+        var built = Manifest.FromWorkItems(
+            [new WorkItem(new Target(WS, Sm), file)], ManifestKinds.SemanticModelRole, ["Sales"], prune: true, includeMembers: true);
+        var path = Manifest.Save(_tmp.Combine("roles"), built).Path;
+
+        var raw = JsonNode.Parse(File.ReadAllText(path))!["entries"]![0]!.AsObject();
+        Assert.Equal(
+            (ManifestKinds.SemanticModelRole, "sales.roles.json", true, true),
+            (raw["kind"]!.GetValue<string>(), raw["file"]!.GetValue<string>(), raw["prune"]!.GetValue<bool>(), raw["includeMembers"]!.GetValue<bool>()));
+        var entry = Assert.Single(Manifest.Load(path).Entries);
+        Assert.True(entry.Prune && entry.IncludeMembers);
+        Assert.Contains(", prune, includeMembers", Manifest.FormatInspect(Manifest.Load(path)), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{"kind": "notebook", "workspaceId": "w", "file": "a.ipynb", "prune": true}""", "entries[0].prune is only allowed on semantic-model-role entries (not notebook)")]
+    [InlineData("""{"kind": "semantic-model-role", "workspaceId": "w", "itemId": "i", "file": "a.json", "includeMembers": "yes"}""", "entries[0].includeMembers must be true or false")]
+    public void ManifestRejectsBadRoleOptions(string entry, string expected)
+    {
+        var path = _tmp.Write("bad.ftdep", $$"""{"schemaVersion": 3, "kind": "pack", "entries": [{{entry}}]}""");
+        Assert.StartsWith(expected, Assert.Throws<ManifestException>(() => Manifest.Load(path)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DeployOrderPutsRolesBetweenModelsAndReports()
+    {
+        ManifestEntry Entry(string kind) => new(kind, WS, File: "x", ItemId: Sm);
+        var ordered = Manifest.OrderPackEntries([Entry(ManifestKinds.Report), Entry(ManifestKinds.SemanticModelRole), Entry(ManifestKinds.SemanticModel)]);
+        Assert.Equal([ManifestKinds.SemanticModel, ManifestKinds.SemanticModelRole, ManifestKinds.Report], ordered.Select(e => e.Kind));
+    }
+
+    [Fact]
+    public void ManifestSavesTheCommandLineThenLoadsAlone()
+    {
+        using var scope = new ConsoleScope();
+        var roles = Models();
+        Assert.Equal(ExitCodes.Ok, Run(roles, RoleFileAction.Export, origin: [$"{WS}:{Sm}"], target: ["dev"], includeMembers: true, manifest: "roles"));
+        Assert.Contains("Wrote manifest: roles.ftdep", scope.Out.Output, StringComparison.Ordinal);
+        var entry = Assert.Single(Manifest.Load(_tmp.Combine("roles.ftdep")).Entries);
+        Assert.Equal(
+            new ManifestEntry(ManifestKinds.SemanticModelRole, WS, _tmp.Combine("dev.roles.json"), Sm, "Sales", IncludeMembers: true),
+            entry with { Parameters = null });
+
+        // -m alone: the saved entry is the source; the model already matches it, so nothing changes.
+        Assert.Equal(ExitCodes.Ok, Run(roles, RoleFileAction.Apply, manifest: "roles"));
+        Assert.Contains("Sales (2222222) in Dev (1111111): roles already match.", scope.Out.Output, StringComparison.Ordinal);
+        Assert.Empty(roles.ChangeRequests);
+    }
+
+    [Fact]
+    public void ManifestEntriesNeedAModel()
+    {
+        using var scope = new ConsoleScope();
+        _tmp.Write("roles.ftdep", """{"schemaVersion": 3, "kind": "pack", "entries": [{"kind": "semantic-model-role", "workspaceId": "w", "file": "a.roles.json"}]}""");
+        Assert.Equal(ExitCodes.User, Run(Models(), RoleFileAction.Apply, manifest: "roles"));
+        Assert.Contains("entries[0] needs itemId (the semantic model)", Unwrapped(scope), StringComparison.Ordinal);
+    }
+
+    private string RolesPack()
+    {
+        var file = WriteRoles("sales.roles.json", Readers with { Members = null, ModelPermission = ModelAccess.ReadRefresh });
+        var roles = Manifest.FromWorkItems([new WorkItem(new Target(WS, Sm), file)], ManifestKinds.SemanticModelRole, ["Sales"]);
+        return Manifest.Save(_tmp.Combine("pack"), roles).Path;
+    }
+
+    private static int RunPack(CommandMode mode, string pack, FakeRoles roles, bool dryRun = false) =>
+        PackRunner.RunPackCommand(
+            new PackRequest { Mode = mode, Manifest = pack, Silent = true, DryRun = dryRun, GetEnv = NoEnv },
+            Http().Fabric,
+            null,
+            () => roles,
+            () => "secret-token");
+
+    [Fact]
+    public void PackAppliesComparesAndExportsRoleEntries()
+    {
+        using var scope = new ConsoleScope();
+        var pack = RolesPack();
+        var roles = Models();
+
+        Assert.Equal(ExitCodes.User, RunPack(CommandMode.Compare, pack, roles));
+        Assert.Contains("pack compare: semantic-model-role (1 entry)", scope.Out.Output, StringComparison.Ordinal);
+        Assert.Contains("differences", scope.Out.Output, StringComparison.Ordinal);
+
+        Assert.Equal(ExitCodes.Ok, RunPack(CommandMode.Deploy, pack, roles));
+        Assert.Equal<RoleChange>([new SetRoleProperties("Readers", null, ModelAccess.ReadRefresh)], Assert.Single(roles.ChangeRequests).Changes);
+
+        Assert.Equal(ExitCodes.Ok, RunPack(CommandMode.Download, pack, roles));
+        Assert.Equal(SemanticModelRoleFileSync.FileText([Readers], includeMembers: false), File.ReadAllText(_tmp.Combine("sales.roles.json")));
+    }
+
+    [Fact]
+    public void PackDeleteSkipsRoleEntries()
+    {
+        using var scope = new ConsoleScope();
+        var roles = Models();
+        Assert.Equal(ExitCodes.Ok, RunPack(CommandMode.Delete, RolesPack(), roles, dryRun: true));
+        Assert.Contains("pack delete: semantic-model-role skipped (1 entry; roles go with their model)", scope.Out.Output, StringComparison.Ordinal);
+        Assert.Empty(roles.Requests);
+    }
+
+    [Fact]
+    public void PackChecksRoleEntriesBeforeTheFirstKind()
+    {
+        using var scope = new ConsoleScope();
+        _tmp.Write("model.SemanticModel/definition.pbism", "{}");
+        _tmp.Write("model.SemanticModel/model.bim", "{}");
+        var path = _tmp.Write("mixed.ftdep", """
+            {"schemaVersion": 3, "kind": "pack", "entries": [
+              {"kind": "semantic-model", "workspaceId": "11111111-1111-1111-1111-111111111111", "file": "model.SemanticModel"},
+              {"kind": "semantic-model-role", "workspaceId": "11111111-1111-1111-1111-111111111111", "file": "sales.roles.json"}
+            ]}
+            """);
+        var roles = Models();
+        Assert.Equal(ExitCodes.User, RunPack(CommandMode.Deploy, path, roles));
+        Assert.Contains("entries[0] needs itemId (the semantic model)", Unwrapped(scope), StringComparison.Ordinal);
+        Assert.DoesNotContain("pack deploy: semantic-model", scope.Out.Output, StringComparison.Ordinal);
+        Assert.Empty(roles.Requests);
     }
 
     private static string Unwrapped(ConsoleScope scope) =>

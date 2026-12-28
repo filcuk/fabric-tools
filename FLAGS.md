@@ -31,9 +31,10 @@ What `--origin` / `--target` / `--filter` mean in each mode is in the
 
 ### `-i` (include family)
 
-`-i` is shared by `--include-schedules`, `--include-outputs` and the root
-`--interactive`, on different commands. That is intentional: the `include-*` flags
-add optional parts to the sync scope. New `-i` usages should stay in this pattern.
+`-i` is shared by `--include-schedules`, `--include-outputs`, `--include-members`
+(`semantic-model role export|compare|apply`) and the root `--interactive`, on
+different commands. That is intentional: the `include-*` flags add optional parts
+to the sync scope. New `-i` usages should stay in this pattern.
 The inspect type filter is **`--artifact` / `-a`**, not `-i`.
 
 ### `-e` (exclude family)
@@ -64,7 +65,6 @@ If a command ever needs both flags of a pair, one of them must change.
 | `--table`, `--column`, `--access`, `--permission` (`semantic-model role …`) | `-t`, `-c`, `-a`, `-p` are taken by other options |
 | `--expression`, `--description` (`semantic-model role …`) | `-e` is the exclude family; `-d` is `--dry-run` |
 | `--prune` (`semantic-model role apply\|compare`) | `-p` is `--publish` / `--parameter` |
-| `--include-members` (`semantic-model role export\|compare\|apply`) | Long-only for now; it would fit the `-i` include family |
 
 ## Disabled flags
 

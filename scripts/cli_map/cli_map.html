@@ -252,7 +252,7 @@ const PEER_SHARE = 0.6; // an option most same-verb commands have (≥ 60%) is a
 // Short letters deliberately shared by several long options (see FLAGS.md → Intended shared letters).
 // Listed under Short letters, not reported as clashes; a long option outside the list still is.
 const ALLOWED_SHARED = {
-  "-i": { why: "include (scope) modifiers", longs: ["--include-schedules", "--include-outputs", "--interactive"] },
+  "-i": { why: "include (scope) modifiers", longs: ["--include-schedules", "--include-outputs", "--include-members", "--interactive"] },
   "-e": { why: "exclude the paired model / report", longs: ["--exclude-model", "--exclude-report"] },
   "-r": { why: "never on the same command (deploy vs semantic-model role)", longs: ["--remap", "--role"] },
   "-c": { why: "never on the same command (notebook deploy vs setup update)", longs: ["--cells", "--check"] },

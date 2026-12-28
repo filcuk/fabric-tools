@@ -42,6 +42,12 @@ public sealed class SemanticModelRoleFileRequest
 
     public bool DryRun { get; init; }
 
+    /// <summary><c>--manifest</c> / <c>-m</c>: alone it loads <c>semantic-model-role</c> entries; with <c>-o</c> / <c>-t</c> it saves them after success.</summary>
+    public string? Manifest { get; init; }
+
+    /// <summary>Entries handed over by <c>pack</c> (one kind group); <see cref="Manifest"/> and the CLI values are then unused.</summary>
+    public DeploymentManifest? PackEntries { get; init; }
+
     public Func<string, string?>? GetEnv { get; init; }
 }
 
@@ -56,8 +62,48 @@ public static class SemanticModelRoleFileSync
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
-    /// <summary>One resolved item: the target model and its source (file to read / write, or another model).</summary>
-    private sealed record Pair(ResolvedModel Model, string? File, ResolvedModel? Origin);
+    /// <summary>One resolved item: the target model, its source (file to read / write, or another model) and its scope options.</summary>
+    private sealed record Pair(ResolvedModel Model, string? File, ResolvedModel? Origin, bool Prune, bool IncludeMembers);
+
+    /// <summary>A work item with the scope options of its manifest entry (or of the command line).</summary>
+    private sealed record Item(WorkItem Work, bool Prune, bool IncludeMembers);
+
+    /// <summary>Map a pack group's sync mode to the roles action; pack delete never reaches here (the group is skipped).</summary>
+    public static RoleFileAction ActionFor(CommandMode mode) => mode switch
+    {
+        CommandMode.Download => RoleFileAction.Export,
+        CommandMode.Compare => RoleFileAction.Compare,
+        CommandMode.Deploy => RoleFileAction.Apply,
+        _ => throw new ManifestException($"{ManifestKinds.SemanticModelRole} entries do not support {mode.ToWord()}"),
+    };
+
+    /// <summary>
+    /// Entry checks shared by <c>-m</c> and pack validation: each entry names its model (<c>itemId</c>); export entries need a
+    /// <c>file</c>; compare / apply entries need a <c>file</c> or an origin model.
+    /// </summary>
+    public static void ValidateEntries(IReadOnlyList<ManifestEntry> entries, RoleFileAction action, string shown)
+    {
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            if (entry.Kind != ManifestKinds.SemanticModelRole)
+            {
+                throw new ManifestException(
+                    $"entries[{i}] kind '{entry.Kind}' is not {ManifestKinds.SemanticModelRole} in {shown}; use fabric-tools pack for mixed packs");
+            }
+
+            if (string.IsNullOrEmpty(entry.ItemId))
+            {
+                throw new ManifestException(
+                    $"entries[{i}] needs itemId (the semantic model) in {shown}; {ManifestKinds.SemanticModelRole} entries cannot create models");
+            }
+
+            if (action == RoleFileAction.Export && !entry.HasFile)
+            {
+                throw new ManifestException($"entries[{i}] needs file for role export in {shown}");
+            }
+        }
+    }
 
     public static int RunRoleFileCommand(
         SemanticModelRoleFileRequest request,
@@ -133,7 +179,7 @@ public static class SemanticModelRoleFileSync
             throw SyncCommon.ExitError("--prune is only for role apply / compare.");
         }
 
-        var (items, client) = ResolveItems(req, makeClient);
+        var (items, client, saveTo) = ResolveItems(req, makeClient);
         try
         {
             var sources = LoadSources(req, items);
@@ -144,15 +190,32 @@ public static class SemanticModelRoleFileSync
                 var models = new Dictionary<Target, ResolvedModel>();
                 ResolvedModel Model(Target target) =>
                     models.TryGetValue(target, out var known) ? known : models[target] = ResolveModel(client, target);
-                pairs = [.. items.Select(item => new Pair(Model(item.Target!), item.File, item.Origin is { } origin ? Model(origin) : null))];
+                pairs = [.. items.Select(item => new Pair(
+                    Model(item.Work.Target!),
+                    item.Work.File,
+                    item.Work.Origin is { } origin ? Model(origin) : null,
+                    item.Prune,
+                    item.IncludeMembers))];
             }
 
-            return req.Action switch
+            if (req.Action == RoleFileAction.Export && pairs.Any(p => p.File is null))
+            {
+                var paths = LocalPaths.DefaultDownloadPaths(pairs.Select(p => p.Model.ModelName), Suffix);
+                pairs = [.. pairs.Select((p, i) => p with { File = paths[i] })];
+            }
+
+            var code = req.Action switch
             {
                 RoleFileAction.Export => RunExport(req, pairs, roleClient, getToken, cancel),
                 RoleFileAction.Compare => RunCompare(req, pairs, sources, roleClient, getToken, cancel),
                 _ => RunApply(req, pairs, sources, roleClient, getToken, cancel),
             };
+            if (saveTo is not null && code != ExitCodes.Api)
+            {
+                SaveManifest(saveTo, req, pairs);
+            }
+
+            return code;
         }
         catch (SyncExitException)
         {
@@ -176,8 +239,72 @@ public static class SemanticModelRoleFileSync
         }
     }
 
-    /// <summary>Work items from <c>-o</c> / <c>-t</c> with the matching sync mode; opens the client only for <c>workspaceId:*</c>.</summary>
-    private static (List<WorkItem> Items, FabricClient? Client) ResolveItems(SemanticModelRoleFileRequest req, Func<FabricClient> makeClient)
+    /// <summary>
+    /// Work items from pack entries, a loaded <c>-m</c>, or <c>-o</c> / <c>-t</c> with the matching sync mode (opening the client
+    /// only for <c>workspaceId:*</c>). Returns the manifest path to save afterwards when <c>-m</c> came with <c>-o</c> / <c>-t</c>.
+    /// </summary>
+    private static (List<Item> Items, FabricClient? Client, string? SaveTo) ResolveItems(SemanticModelRoleFileRequest req, Func<FabricClient> makeClient)
+    {
+        var hasCli = req.OriginValues is { Count: > 0 } || req.TargetValues is { Count: > 0 };
+        if (req.PackEntries is not null || (!hasCli && !string.IsNullOrEmpty(req.Manifest)))
+        {
+            return (FromEntries(req), null, null);
+        }
+
+        var (cliItems, client) = ResolveCli(req, makeClient);
+        return ([.. cliItems.Select(w => new Item(w, req.Prune, req.IncludeMembers))], client, hasCli && !string.IsNullOrEmpty(req.Manifest) ? req.Manifest : null);
+    }
+
+    private static List<Item> FromEntries(SemanticModelRoleFileRequest req)
+    {
+        try
+        {
+            RemoteExpand.ValidateFilterUsage(req.NameFilter, false);
+            var path = req.PackEntries is null ? Manifests.Manifest.ResolvePath(req.Manifest!) : null;
+            var pack = req.PackEntries ?? Manifests.Manifest.Load(path!);
+            ValidateEntries(pack.Entries, req.Action, path is null ? "pack" : DisplayFormat.FormatLocalPath(path));
+            return [.. pack.Entries.Select(e => new Item(
+                new WorkItem(
+                    new Target(e.WorkspaceId, e.ItemId),
+                    e.File is null ? null : EnsureRolesPath(e.File),
+                    e.HasOrigin ? new Target(e.OriginWorkspaceId!, e.OriginItemId) : null),
+                e.Prune || req.Prune,
+                e.IncludeMembers || req.IncludeMembers))];
+        }
+        catch (Exception exc) when (exc is ParseException or ManifestException)
+        {
+            throw SyncCommon.ExitError(exc.Message);
+        }
+    }
+
+    /// <summary>Write the command's pairs as <c>semantic-model-role</c> entries (model names as display names).</summary>
+    private static void SaveManifest(string manifest, SemanticModelRoleFileRequest req, List<Pair> pairs)
+    {
+        try
+        {
+            var items = pairs.Select(p => new WorkItem(
+                new Target(p.Model.WorkspaceId, p.Model.ModelId),
+                p.File,
+                p.Origin is { } o ? new Target(o.WorkspaceId, o.ModelId) : null)).ToList();
+            var built = Manifests.Manifest.FromWorkItems(
+                items,
+                ManifestKinds.SemanticModelRole,
+                [.. pairs.Select(p => (string?)p.Model.ModelName)],
+                prune: req.Prune,
+                includeMembers: req.IncludeMembers);
+            var (written, changed) = Manifests.Manifest.Save(manifest, built);
+            if (changed)
+            {
+                Echo.Line($"Wrote manifest: {DisplayFormat.FormatLocalPath(written)}", Palette.Ok);
+            }
+        }
+        catch (ManifestException exc)
+        {
+            Panels.Warn($"manifest not written: {exc.Message}");
+        }
+    }
+
+    private static (List<WorkItem> Items, FabricClient? Client) ResolveCli(SemanticModelRoleFileRequest req, Func<FabricClient> makeClient)
     {
         var mode = req.Action switch
         {
@@ -241,10 +368,10 @@ public static class SemanticModelRoleFileSync
     }
 
     /// <summary>Roles files for compare / apply, read and checked before sign-in to XMLA.</summary>
-    private static Dictionary<string, List<RoleSpec>> LoadSources(SemanticModelRoleFileRequest req, List<WorkItem> items) =>
+    private static Dictionary<string, List<RoleSpec>> LoadSources(SemanticModelRoleFileRequest req, List<Item> items) =>
         req.Action == RoleFileAction.Export
             ? []
-            : items.Where(i => i.File is not null).Select(i => i.File!).Distinct(StringComparer.OrdinalIgnoreCase)
+            : items.Where(i => i.Work.File is not null).Select(i => i.Work.File!).Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(f => f, LoadFile, StringComparer.OrdinalIgnoreCase);
 
     private static string On(ResolvedModel model) =>
@@ -277,9 +404,7 @@ public static class SemanticModelRoleFileSync
     private static int RunExport(
         SemanticModelRoleFileRequest req, List<Pair> pairs, IXmlaRoleClient roleClient, Func<string> getToken, CancellationToken cancel)
     {
-        var paths = pairs.Any(p => p.File is null)
-            ? LocalPaths.DefaultDownloadPaths(pairs.Select(p => p.Model.ModelName), Suffix)
-            : [.. pairs.Select(p => p.File!)];
+        var paths = pairs.Select(p => p.File!).ToList();
         if (req.DryRun)
         {
             for (var i = 0; i < pairs.Count; i++)
@@ -319,7 +444,7 @@ public static class SemanticModelRoleFileSync
                     Directory.CreateDirectory(directory);
                 }
 
-                File.WriteAllText(paths[i], FileText(roles, req.IncludeMembers), Utf8NoBom);
+                File.WriteAllText(paths[i], FileText(roles, pairs[i].IncludeMembers), Utf8NoBom);
                 Echo.Line($"{Where(pairs[i].Model)}: wrote {roles.Count} role(s) to {label}", Palette.Ok);
             }
             catch (Exception exc) when (exc is IOException or UnauthorizedAccessException)
@@ -361,7 +486,7 @@ public static class SemanticModelRoleFileSync
             }
 
             string Text(IEnumerable<RoleSpec> roles) => PyJson.Dumps(RoleJson.Document(roles)) + "\n";
-            var (left, right) = RolePlan.CompareViews(current, wanted, req.Prune, req.IncludeMembers);
+            var (left, right) = RolePlan.CompareViews(current, wanted, pair.Prune, pair.IncludeMembers);
             var origin = pair.File is null ? $"origin:{pair.Origin!.WorkspaceId}:{pair.Origin.ModelId}" : $"origin:{SourceLabel(pair)}";
             return TextCompare.DiffTexts(
                 header,
@@ -375,7 +500,7 @@ public static class SemanticModelRoleFileSync
         }).ToList();
 
         CompareTable.Print(results);
-        throw SyncCommon.ExitFromCompareResults(results);
+        return SyncCommon.ExitFromCompareResults(results).Code;
     }
 
     private static List<RoleSpec>? Source(Pair pair, Dictionary<string, List<RoleSpec>> sources, Dictionary<ResolvedModel, List<RoleSpec>> read) =>
@@ -396,7 +521,7 @@ public static class SemanticModelRoleFileSync
         {
             if (read.TryGetValue(pair.Model, out var current) && Source(pair, sources, read) is { } wanted)
             {
-                plans.Add((pair.Model, RolePlan.Diff(current, wanted, req.Prune, req.IncludeMembers)));
+                plans.Add((pair.Model, RolePlan.Diff(current, wanted, pair.Prune, pair.IncludeMembers)));
             }
         }
 

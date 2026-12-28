@@ -214,10 +214,9 @@ internal static class SemanticModelCommand
     {
         var export = action == Sync.Kinds.RoleFileAction.Export;
         var origin = Origin(originHelp);
-        origin.Required = export;
         var target = Target(targetHelp);
         var filter = Filter();
-        var includeMembers = Flag("--include-members", null, OptionHelp(export
+        var includeMembers = Flag("--include-members", "-i", OptionHelp(export
             ? "Write role members too (they usually differ per environment)."
             : "Also add / remove members, for roles whose source lists them."));
         var prune = Flag("--prune", null, OptionHelp(action == Sync.Kinds.RoleFileAction.Apply
@@ -225,7 +224,9 @@ internal static class SemanticModelCommand
             : "Also show roles that are on the model but not in the source."));
         var silent = Silent();
         var dryRun = DryRun(OptionHelp(dryRunHelp));
-        var command = new Command(name, description) { origin, target };
+        var manifest = Manifest(OptionHelp(
+            "semantic-model-role .ftdep stem or path: alone it loads the entries; with -o / -t it saves them after success."));
+        var command = new Command(name, description) { origin, target, manifest };
         if (!export)
         {
             command.Options.Add(prune);
@@ -250,6 +251,7 @@ internal static class SemanticModelCommand
                 IncludeMembers = parse.GetValue(includeMembers),
                 Silent = action == Sync.Kinds.RoleFileAction.Compare || parse.GetValue(silent),
                 DryRun = parse.GetValue(dryRun),
+                Manifest = parse.GetValue(manifest),
                 GetEnv = GetEnv,
             },
             MakeRoleClient?.Invoke() ?? new TomRoleClient(),

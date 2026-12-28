@@ -21,10 +21,17 @@ public static class ManifestKinds
     public const string PaginatedReport = "paginated-report";
     public const string SemanticModel = "semantic-model";
 
-    /// <summary>Deploy order: models before reports, then variable libraries and environments before consumers.</summary>
+    /// <summary>Roles of a deployed semantic model, from a <c>*.roles.json</c> file or another model (applied over XMLA).</summary>
+    public const string SemanticModelRole = "semantic-model-role";
+
+    /// <summary>
+    /// Deploy order: models, then their roles, then reports; variable libraries and environments before consumers.
+    /// Delete runs in reverse.
+    /// </summary>
     public static readonly IReadOnlyList<string> DeployOrder =
     [
         SemanticModel,
+        SemanticModelRole,
         Report,
         VariableLibrary,
         Environment,
@@ -50,7 +57,8 @@ public static class ManifestKinds
 
 /// <summary>
 /// One pack entry. <see cref="File"/> and <see cref="Remap"/> are absolute once loaded; <see cref="Parameters"/> are the
-/// run parameters (<c>notebook run</c> / <c>pipeline run</c> with <c>-m</c>).
+/// run parameters (<c>notebook run</c> / <c>pipeline run</c> with <c>-m</c>). <see cref="Prune"/> and
+/// <see cref="IncludeMembers"/> are the <c>semantic-model-role</c> options (<c>--prune</c>, <c>--include-members</c>).
 /// </summary>
 public sealed record ManifestEntry(
     string Kind,
@@ -62,7 +70,9 @@ public sealed record ManifestEntry(
     string? OriginItemId = null,
     string? SemanticModelId = null,
     string? Remap = null,
-    JsonObject? Parameters = null)
+    JsonObject? Parameters = null,
+    bool Prune = false,
+    bool IncludeMembers = false)
 {
     public bool HasFile => File is not null;
 
