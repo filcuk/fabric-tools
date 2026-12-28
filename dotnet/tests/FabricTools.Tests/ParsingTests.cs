@@ -114,6 +114,29 @@ public class ParsingTests
         Assert.Equal(A, items[0].Target!.ItemId);
     }
 
+    [Theory]
+    [InlineData(".")]
+    [InlineData(".\\")]
+    [InlineData("./")]
+    [InlineData("..")]
+    [InlineData("out\\..")]
+    [InlineData("C:\\")]
+    public void Download_TargetWithoutName_FailsBeforeAuth(string path)
+    {
+        var exc = Assert.Throws<ParseException>(() =>
+            EndpointParser.BuildWorkItemsFromCli(CommandMode.Download, [$"{WS}:{A}"], [path], dryRun: false));
+        Assert.Contains("must name the artifact, not a folder", exc.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("..\\ETL")]
+    [InlineData("out\\ETL.ipynb")]
+    public void Download_TargetInOtherFolder_IsAccepted(string path)
+    {
+        var items = EndpointParser.BuildWorkItemsFromCli(CommandMode.Download, [$"{WS}:{A}"], [path], dryRun: false);
+        Assert.Equal(path, items[0].File);
+    }
+
     [Fact]
     public void CompareAndDeploy_AcceptDownloadShapedFlags()
     {

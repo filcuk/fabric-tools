@@ -314,6 +314,8 @@ public static class EndpointParser
                 throw new ParseException("download requires --origin remote selector(s)");
             }
 
+            RequireNamedDownloadPaths(tPath);
+
             // Internal: tracked remote is WorkItem.Target; local dest is WorkItem.File.
             return BuildWorkItems(mode, oRem, tPath, null, dryRun, deployCreateOnly);
         }
@@ -454,6 +456,23 @@ public static class EndpointParser
         }
 
         return [.. origins.Select(o => new WorkItem(null, null, o))];
+    }
+
+    /// <summary>
+    /// Download <c>--target</c> names the artifact, so a path with no last segment (<c>.</c>, <c>.\</c>, a drive
+    /// root) or ending in <c>..</c> cannot take the kind extension. Checked here so it fails before sign-in.
+    /// </summary>
+    private static void RequireNamedDownloadPaths(IReadOnlyList<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            var name = PyPath.Name(path);
+            if (name.Length == 0 || name == "..")
+            {
+                throw new ParseException(
+                    $"download --target must name the artifact, not a folder: '{path}' (omit --target to use the remote name)");
+            }
+        }
     }
 
     private static void RequireExclusiveSource(IReadOnlyList<string> files, IReadOnlyList<Target> origins, bool allowNeither)
