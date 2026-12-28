@@ -18,9 +18,10 @@ internal static class ItemJobCommand
         var silent = Silent();
         var dryRun = DryRun(DryRunJobHelp);
         var noWait = Flag("--no-wait", "-w", NoWaitHelp);
+        var notify = Flag("--notify", null, NotifyHelp);
         var command = new Command(spec.Verb, description)
         {
-            target, manifest, filter, silent, dryRun, noWait,
+            target, manifest, filter, silent, dryRun, noWait, notify,
         };
         command.SetAction(parse => ItemJobRunner.RunItemJobCommand(
             spec,
@@ -32,6 +33,7 @@ internal static class ItemJobCommand
                 Silent = parse.GetValue(silent),
                 DryRun = parse.GetValue(dryRun),
                 NoWait = parse.GetValue(noWait),
+                Notify = parse.GetValue(notify),
                 GetEnv = getEnv(),
             },
             makeClient(),
@@ -78,11 +80,13 @@ internal static class ItemJobCommand
         var manifest = Manifest(ManifestJobHelp);
         var filter = Filter(FilterJobHelp);
         var job = Single("--job", "-j", JobWatchHelp);
-        var command = new Command("watch", $"Wait for {spec.Label} {spec.Verb}(s) already in progress; starts nothing.") { target, manifest, filter, job };
+        var notify = Flag("--notify", null, NotifyHelp);
+        var command = new Command("watch", $"Wait for {spec.Label} {spec.Verb}(s) already in progress; starts nothing.") { target, manifest, filter, job, notify };
         command.SetAction(parse => ItemJobWatch.RunWatchCommand(
             spec,
             new ItemJobSelection(Values(parse, target), parse.GetValue(manifest), parse.GetValue(filter)),
             parse.GetValue(job),
+            parse.GetValue(notify),
             makeClient(),
             makePowerBi?.Invoke()));
         return command;

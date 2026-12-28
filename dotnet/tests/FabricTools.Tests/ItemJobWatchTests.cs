@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using FabricTools.Cli;
 using FabricTools.Clients;
+using FabricTools.Platform;
 using FabricTools.Sync;
 using FabricTools.Sync.Kinds;
 using FabricTools.Ui;
@@ -89,14 +90,16 @@ public class ItemJobWatchTests
     };
 
     private static int Watch(
-        Service service, string? job = null, string target = $"{WS}:{A}", ItemJobSpec? spec = null, Func<FabricClient>? makeClient = null, CancellationToken cancel = default)
+        Service service, string? job = null, string target = $"{WS}:{A}", ItemJobSpec? spec = null, Func<FabricClient>? makeClient = null, IDesktopNotifier? notifier = null, CancellationToken cancel = default)
     {
         var code = ItemJobWatch.RunWatchCommand(
             spec ?? ItemJobSpecs.PipelineRun with { Progress = null },
             new ItemJobSelection([target], null, null),
             job,
+            notifier is not null,
             makeClient ?? service.Http.Fabric,
             service.Http.PowerBi,
+            notifier,
             cancel);
         Assert.DoesNotContain(service.Http.Requests, r => r.Method == HttpMethod.Post && !r.Path.EndsWith("/queryactivityruns", StringComparison.Ordinal) && !r.Path.EndsWith("/getDefinition", StringComparison.Ordinal));
         return code;
@@ -254,6 +257,100 @@ public class ItemJobWatchTests
         Assert.Contains($"No refresh {J1} found", Errors(scope), StringComparison.Ordinal);
     }
 
+    private sealed class Notifier(Func<bool>? show = null) : IDesktopNotifier
+    {
+        public List<(string Title, string Body, bool Failed)> Shown { get; } = [];
+
+        public bool Show(string title, string body, bool failed, CancellationToken cancel = default)
+        {
+            Shown.Add((title, body, failed));
+            return show?.Invoke() ?? true;
+        }
+    }
+
+    [Fact]
+    public void NotifiesOnceWithTheResult()
+    {
+        using var scope = new ConsoleScope();
+        var service = new Service();
+        service.Runs[A] = [Job(J1, "InProgress")];
+        service.Polls[J1] = new([Job(J1, "Completed")]);
+        var one = new Notifier();
+        Assert.Equal(ExitCodes.Ok, Watch(service, notifier: one));
+        Assert.Equal([("Run completed", "Load Sales (aaaaaaa) in Dev (1111111)", false)], one.Shown);
+
+        service.Runs[B] = [Job(J2, "InProgress")];
+        service.Polls[J2] = new([Job(J2, "Failed", "Broken")]);
+        var several = new Notifier();
+        Assert.Equal(ExitCodes.Api, Watch(service, target: $"{WS}:*", notifier: several));
+        Assert.Equal([("Runs: 1 completed, 1 failed", "Load Stock (bbbbbbb) in Dev (1111111)", true)], several.Shown);
+
+        var none = new Notifier();
+        service.Runs.Clear();
+        Assert.Equal(ExitCodes.Ok, Watch(service, notifier: none));
+        Assert.Empty(none.Shown);
+    }
+
+    [Fact]
+    public void LostContactAndSignInAreNotified()
+    {
+        using var scope = new ConsoleScope();
+        foreach (var error in new Exception[] { new HttpRequestException("Reset."), new FabricTools.Auth.AuthException("Sign in again.") })
+        {
+            var service = new Service { Intercept = r => r.Path.Contains("/jobs/instances/", StringComparison.Ordinal) ? throw error : null };
+            service.Runs[A] = [Job(J1, "InProgress")];
+            var notifier = new Notifier();
+            Assert.NotEqual(ExitCodes.Ok, Watch(service, notifier: notifier));
+            Assert.Equal([("Run status unknown", "Load Sales (aaaaaaa) in Dev (1111111)", true)], notifier.Shown);
+        }
+    }
+
+    [Fact]
+    public void ABrokenNotifierNeverChangesTheResult()
+    {
+        using var scope = new ConsoleScope();
+        var service = new Service();
+        service.Polls[J1] = new([Job(J1, "Completed")]);
+        Assert.Equal(ExitCodes.Ok, Watch(service, J1, notifier: new Notifier(() => false)));
+        Assert.Equal(ExitCodes.Ok, Watch(service, J1, notifier: new Notifier(() => throw new InvalidOperationException())));
+        Assert.Contains("Could not show a desktop notification.", scope.Err.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RefreshNotifiesOnlyWhenAskedAndNeverWithNoWait()
+    {
+        using var scope = new ConsoleScope();
+        var service = new Service { Type = "SemanticModel" };
+        service.Intercept = r => r.Method == HttpMethod.Post ? MockHttp.Respond(202, null, ("x-ms-request-id", J1)) : null;
+        service.Refreshes.Enqueue([Refresh(J1, "Completed", Start)]);
+        var notifier = new Notifier();
+        int Run(bool notify, bool noWait) => ItemJobRunner.RunItemJobCommand(
+            ItemJobSpecs.SemanticModelRefresh,
+            new ItemJobRequest { TargetValues = [$"{WS}:{A}"], Silent = true, Notify = notify, NoWait = noWait, GetEnv = _ => null },
+            service.Http.Fabric,
+            service.Http.PowerBi,
+            notifier);
+        Assert.Equal(ExitCodes.Ok, Run(notify: false, noWait: false));
+        Assert.Empty(notifier.Shown);
+        Assert.Equal(ExitCodes.Ok, Run(notify: true, noWait: false));
+        Assert.Equal(("Refresh completed", "Load Sales (aaaaaaa) in Dev (1111111)", false), Assert.Single(notifier.Shown));
+
+        service.Http.Requests.Clear();
+        Assert.Equal(ExitCodes.User, Run(notify: true, noWait: true));
+        Assert.Empty(service.Http.Requests);
+        Assert.Contains("--notify needs to wait", Errors(scope), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LongNotificationTextIsCut()
+    {
+        var buffer = new char[5];
+        WindowsDesktopNotifier.Copy("abcdefgh", buffer);
+        Assert.Equal("abc…\0", new string(buffer));
+        WindowsDesktopNotifier.Copy("ab", buffer);
+        Assert.Equal("ab\0\0\0", new string(buffer));
+    }
+
     [Fact]
     public void NoWaitPrintsTheWatchCommand()
     {
@@ -280,7 +377,7 @@ public class ItemJobWatchTests
         using var output = new StringWriter();
         Assert.Equal(ExitCodes.Ok, CliApp.Invoke([group, "watch", "--help"], output, output, _ => null));
         var text = Echo.StripAnsi(output.ToString());
-        Assert.All(["--target", "--manifest", "--filter", "--job", "-j"], flag => Assert.Contains(flag, text, StringComparison.Ordinal));
+        Assert.All(["--target", "--manifest", "--filter", "--job", "-j", "--notify"], flag => Assert.Contains(flag, text, StringComparison.Ordinal));
         Assert.DoesNotContain("--silent", text, StringComparison.Ordinal);
     }
 }

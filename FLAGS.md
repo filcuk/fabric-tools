@@ -74,6 +74,7 @@ list APIs for gen1 / paginated reports); zero matches is an error. Manifests sta
 | `--no-wait` | `-w` | run / refresh | Return after the job is accepted; do not wait |
 | `--job` | `-j` | watch | Watch only this run id |
 | `--limit` | `-l` | history | Most recent runs to list per item (default 10) |
+| `--notify` | (none) | run / refresh / watch | Windows notification when finished; not with `--no-wait` |
 | `--name` | `-n` | create deploy | Display name |
 | `--cells` | `-c` | notebook deploy | 1-based cell indices |
 | `--remap` | `-r` | deploy (selected kinds) | GUID map JSON |
@@ -111,6 +112,7 @@ A `/` after the dashes turns an option off without deleting it: `-/t <value>`, `
 | `--silent` | `-s` | Skip confirm |
 | `--dry-run` | `-d` | Resolve targets only; start nothing |
 | `--no-wait` | `-w` | Return after accept (default waits for completion) |
+| `--notify` | (none) | Windows notification when everything has finished; error with `--no-wait` |
 
 `-w` is the short form of `--no-wait` (primary word `wait`); there is no `--wait` flag.
 
@@ -125,6 +127,9 @@ A `/` after the dashes turns an option off without deleting it: `-/t <value>`, `
 | `--filter` | `-f` | all | `displayName` substring; only with `workspaceId:*` |
 | `--limit` | `-l` | history | Most recent runs per item, 1 or more (default 10) |
 | `--job` | `-j` | watch | One run id (GUID); needs exactly one target. Default: every run in progress |
+| `--notify` | (none) | watch | Windows notification when everything has finished |
+
+`--notify` has no short form: `-n` is `--name`.
 
 ## Semantic-model role (RLS members)
 

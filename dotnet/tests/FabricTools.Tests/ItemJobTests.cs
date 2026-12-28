@@ -138,7 +138,7 @@ public class ItemJobTests
             },
             makeClient ?? fake.Http.Fabric,
             fake.Http.PowerBi,
-            cancel);
+            cancel: cancel);
 
     private static string Unwrapped(ConsoleScope scope) =>
         string.Join(' ', scope.Err.Output.Split([' ', '\r', '\n', '│'], StringSplitOptions.RemoveEmptyEntries));
@@ -376,7 +376,7 @@ public class ItemJobTests
         using var output = new StringWriter();
         Assert.Equal(ExitCodes.Ok, CliApp.Invoke([group, verb, "--help"], output, output, _ => null));
         var text = Echo.StripAnsi(output.ToString());
-        Assert.All(["--no-wait", "-w", "--target", "--manifest", "--filter", "--silent", "--dry-run"], flag => Assert.Contains(flag, text, StringComparison.Ordinal));
+        Assert.All(["--no-wait", "-w", "--target", "--manifest", "--filter", "--silent", "--dry-run", "--notify"], flag => Assert.Contains(flag, text, StringComparison.Ordinal));
         Assert.DoesNotContain("--origin", text, StringComparison.Ordinal);
     }
 }

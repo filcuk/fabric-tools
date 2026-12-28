@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using FabricTools.Clients;
 using FabricTools.Display;
 using FabricTools.Parsing;
+using FabricTools.Platform;
 using FabricTools.Ui;
 
 namespace FabricTools.Sync;
@@ -48,6 +49,9 @@ public sealed class ItemJobRequest
 
     public bool NoWait { get; init; }
 
+    /// <summary>Desktop notification once every job has ended.</summary>
+    public bool Notify { get; init; }
+
     public Func<string, string?>? GetEnv { get; init; }
 }
 
@@ -67,8 +71,16 @@ public static class ItemJobRunner
         ItemJobRequest request,
         Func<FabricClient>? makeClient = null,
         Func<PowerBiClient>? makePowerBi = null,
+        IDesktopNotifier? notifier = null,
         CancellationToken cancel = default)
     {
+        if (request.Notify && request.NoWait)
+        {
+            Panels.Error("--notify needs to wait for the result; remove --no-wait / -w.");
+            return ExitCodes.User;
+        }
+
+        notifier = request.Notify ? notifier ?? DesktopNotifier.Default : null;
         try
         {
             SyncCommon.EnforceReadonlyMutation($"{spec.Noun} {spec.Verb}", request.DryRun, request.GetEnv);
@@ -83,11 +95,17 @@ public static class ItemJobRunner
             spec.Verb,
             new ItemJobSelection(request.TargetValues, request.Manifest, request.NameFilter),
             makeClient,
-            (client, targets) => Run(spec, request, client, targets, makePowerBi ?? (() => new PowerBiClient()), cancel));
+            (client, targets) => Run(spec, request, client, targets, makePowerBi ?? (() => new PowerBiClient()), notifier, cancel));
     }
 
     private static int Run(
-        ItemJobSpec spec, ItemJobRequest req, FabricClient client, List<JobTarget> targets, Func<PowerBiClient> makePowerBi, CancellationToken cancel)
+        ItemJobSpec spec,
+        ItemJobRequest req,
+        FabricClient client,
+        List<JobTarget> targets,
+        Func<PowerBiClient> makePowerBi,
+        IDesktopNotifier? notifier,
+        CancellationToken cancel)
     {
         if (req.DryRun)
         {
@@ -109,12 +127,18 @@ public static class ItemJobRunner
                 getEnv: req.GetEnv);
         }
 
-        return Execute(spec, client, makePowerBi, targets, req.NoWait, cancel) ? ExitCodes.Ok : ExitCodes.Api;
+        return Execute(spec, client, makePowerBi, targets, req.NoWait, notifier, cancel) ? ExitCodes.Ok : ExitCodes.Api;
     }
 
     /// <summary>Start each job in order (and wait unless <paramref name="noWait"/>); false when any failed.</summary>
     private static bool Execute(
-        ItemJobSpec spec, FabricClient client, Func<PowerBiClient> makePowerBi, List<JobTarget> targets, bool noWait, CancellationToken cancel)
+        ItemJobSpec spec,
+        FabricClient client,
+        Func<PowerBiClient> makePowerBi,
+        List<JobTarget> targets,
+        bool noWait,
+        IDesktopNotifier? notifier,
+        CancellationToken cancel)
     {
         using var powerBi = spec.JobType is null ? SyncCommon.OpenClient(makePowerBi) : null;
         if (!noWait)
@@ -123,12 +147,20 @@ public static class ItemJobRunner
         }
 
         return RunSteps(
-            spec, [.. targets.Select(target => new JobStep(target, report => Start(spec, client, powerBi, target.Target, report)))], noWait, cancel);
+            spec,
+            [.. targets.Select(target => new JobStep(target, report => Start(spec, client, powerBi, target.Target, report)))],
+            noWait,
+            notifier,
+            cancel);
     }
 
-    /// <summary>Begin and (unless <paramref name="noWait"/>) wait for each step in order; false when any failed.</summary>
-    internal static bool RunSteps(ItemJobSpec spec, IReadOnlyList<JobStep> steps, bool noWait, CancellationToken cancel)
+    /// <summary>
+    /// Begin and (unless <paramref name="noWait"/>) wait for each step in order, then tell <paramref name="notifier"/>; false
+    /// when any failed.
+    /// </summary>
+    internal static bool RunSteps(ItemJobSpec spec, IReadOnlyList<JobStep> steps, bool noWait, IDesktopNotifier? notifier, CancellationToken cancel)
     {
+        var results = new List<(JobTarget Target, JobOutcome Outcome)>();
         var startedIds = new List<(JobTarget Target, string? JobId)>();
         using var interrupt = new InterruptScope(cancel);
         var ok = true;
@@ -155,6 +187,7 @@ public static class ItemJobRunner
             var started = false;
             string? done = null;
             string? failure = null;
+            var outcome = JobOutcome.Completed;
             try
             {
                 using (ActivityStatus.Busy(Line(step.Attached ? spec.Progressive : $"starting {spec.Verb}")))
@@ -182,6 +215,7 @@ public static class ItemJobRunner
             catch (Exception exc) when (exc is ApiException || (!started && NeverSent(exc)))
             {
                 failure = $"{spec.Verb} failed {target.Where}{RunSuffix()}: {exc.Message}";
+                outcome = JobOutcome.Failed;
             }
             catch (Exception exc) when (exc is HttpRequestException or IOException or OperationCanceledException)
             {
@@ -189,8 +223,17 @@ public static class ItemJobRunner
                 var reason = exc is OperationCanceledException ? "The request timed out." : exc.Message;
                 failure = $"{spec.Verb} status unknown {target.Where}: {reason} It may be running in the service"
                     + (started ? $" · job {jobId ?? "(unknown)"}" : ".");
+                outcome = JobOutcome.Unknown;
+            }
+            catch (Exception exc) when (notifier is not null && exc is not SyncExitException)
+            {
+                // Such as an expired sign-in: this ends the command, and whoever asked to be told is likely away.
+                ActivityStatus.Clear();
+                ItemJobNotice.Send(notifier, spec, [.. results, (target, JobOutcome.Unknown)], interrupt.Token);
+                throw;
             }
 
+            results.Add((target, outcome));
             if (failure is not null)
             {
                 Panels.Error(failure);
@@ -206,6 +249,11 @@ public static class ItemJobRunner
         if (noWait)
         {
             PrintWatchHint(spec, startedIds);
+        }
+
+        if (notifier is not null)
+        {
+            ItemJobNotice.Send(notifier, spec, results, interrupt.Token);
         }
 
         return ok;

@@ -1,5 +1,6 @@
 using FabricTools.Clients;
 using FabricTools.Display;
+using FabricTools.Platform;
 using FabricTools.Ui;
 
 namespace FabricTools.Sync;
@@ -14,8 +15,10 @@ public static class ItemJobWatch
         ItemJobSpec spec,
         ItemJobSelection selection,
         string? jobId = null,
+        bool notify = false,
         Func<FabricClient>? makeClient = null,
         Func<PowerBiClient>? makePowerBi = null,
+        IDesktopNotifier? notifier = null,
         CancellationToken cancel = default)
     {
         jobId = jobId?.Trim();
@@ -58,7 +61,7 @@ public static class ItemJobWatch
                 }
             }
 
-            return ItemJobRunner.RunSteps(spec, steps, noWait: false, cancel) && ok ? ExitCodes.Ok : ExitCodes.Api;
+            return ItemJobRunner.RunSteps(spec, steps, noWait: false, notify ? notifier ?? DesktopNotifier.Default : null, cancel) && ok ? ExitCodes.Ok : ExitCodes.Api;
         });
     }
 

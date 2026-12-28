@@ -101,6 +101,8 @@ internal static class SyncOptions
 
     public static readonly string NoWaitHelp = OptionHelp("Return once the service accepts each job; do not wait for it to finish.");
 
+    public static readonly string NotifyHelp = OptionHelp("Show a Windows notification when everything has finished.");
+
     public static readonly string JobWatchHelp = OptionHelp(
         "Watch only this run (id from history or --no-wait); needs exactly one target. Default: every run in progress.");
 

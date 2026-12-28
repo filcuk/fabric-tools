@@ -102,6 +102,8 @@ fabric-tools pipeline history -t <workspaceId>:<pipelineId> -l 20
 fabric-tools semantic-model watch -t <workspaceId>:<modelId>
 ```
 
+Add `--notify` to `run`, `refresh` or `watch` for a Windows notification when it finishes.
+
 _Semantic model history needs write permission on the model._
 
 ## Support
