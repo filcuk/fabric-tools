@@ -107,7 +107,7 @@ public static class EndpointParser
     /// must be all remotes or all paths; across occurrences the result must be one kind too.
     /// </summary>
     public static (List<Target> Remotes, List<string> Paths) ClassifyEndpointValues(
-        IReadOnlyList<string>? values, string option, bool allowCreate)
+        IReadOnlyList<string>? values, string option, bool allowCreate, SelectorKindCheck? kindCheck = null)
     {
         var remotes = new List<Target>();
         var paths = new List<string>();
@@ -119,7 +119,7 @@ public static class EndpointParser
         string? kind = null;
         foreach (var raw in values)
         {
-            var (pieceRemotes, piecePaths) = ClassifyOneFlagValue(raw, option, allowCreate);
+            var (pieceRemotes, piecePaths) = ClassifyOneFlagValue(raw, option, allowCreate, kindCheck);
             if (pieceRemotes.Count > 0 && piecePaths.Count > 0)
             {
                 throw new ParseException($"{option} value mixes remote selectors and local paths: '{raw}'");
@@ -152,14 +152,18 @@ public static class EndpointParser
 
     /// <summary>
     /// Classify CLI <c>--origin</c> / <c>--target</c> for <paramref name="mode"/>. Deploy allows
-    /// workspace-only (create) remotes on either flag.
+    /// workspace-only (create) remotes on either flag. <paramref name="kindCheck"/> validates the
+    /// type segment of link selectors (see <see cref="SelectorSlugs"/>).
     /// </summary>
     public static ClassifiedEndpoints ClassifyCliEndpoints(
-        IReadOnlyList<string>? originValues, IReadOnlyList<string>? targetValues, CommandMode mode)
+        IReadOnlyList<string>? originValues,
+        IReadOnlyList<string>? targetValues,
+        CommandMode mode,
+        SelectorKindCheck? kindCheck = null)
     {
         var allowCreate = mode == CommandMode.Deploy;
-        var (originRemotes, originPaths) = ClassifyEndpointValues(originValues, "--origin", allowCreate);
-        var (targetRemotes, targetPaths) = ClassifyEndpointValues(targetValues, "--target", allowCreate);
+        var (originRemotes, originPaths) = ClassifyEndpointValues(originValues, "--origin", allowCreate, kindCheck);
+        var (targetRemotes, targetPaths) = ClassifyEndpointValues(targetValues, "--target", allowCreate, kindCheck);
         return new ClassifiedEndpoints(originRemotes, originPaths, targetRemotes, targetPaths);
     }
 
@@ -560,7 +564,8 @@ public static class EndpointParser
         }
     }
 
-    private static (List<Target> Remotes, List<string> Paths) ClassifyOneFlagValue(string raw, string option, bool allowCreate)
+    private static (List<Target> Remotes, List<string> Paths) ClassifyOneFlagValue(
+        string raw, string option, bool allowCreate, SelectorKindCheck? kindCheck)
     {
         var pieces = SplitCsv(raw);
         if (pieces.Count == 0)
@@ -574,7 +579,7 @@ public static class EndpointParser
 
         foreach (var piece in pieces)
         {
-            var remote = TryParseRemoteToken(piece, allowCreate, currentWs, option);
+            var remote = TryParseRemoteToken(piece, allowCreate, currentWs, option, kindCheck);
             if (remote is not null)
             {
                 remotes.Add(remote);
@@ -626,7 +631,8 @@ public static class EndpointParser
         return PyUuid.IsUuid(text[..colon].Trim()) && text[(colon + 1)..].Trim().Length > 0;
     }
 
-    private static Target? TryParseRemoteToken(string piece, bool allowCreate, string? currentWs, string option)
+    private static Target? TryParseRemoteToken(
+        string piece, bool allowCreate, string? currentWs, string option, SelectorKindCheck? kindCheck)
     {
         var text = piece.Trim();
         if (text.Length == 0)
@@ -638,6 +644,11 @@ public static class EndpointParser
         {
             if (link.ItemId is not null)
             {
+                if (kindCheck is not null && link.Slug is not null)
+                {
+                    SelectorSlugs.Check(link.Slug, piece, option, kindCheck);
+                }
+
                 return new Target(link.WorkspaceId, link.ItemId);
             }
 

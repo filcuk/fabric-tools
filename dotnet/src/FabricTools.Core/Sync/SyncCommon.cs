@@ -218,7 +218,7 @@ public static class SyncCommon
 
             if (targetValues is { Count: > 0 })
             {
-                var classified = EndpointParser.ClassifyCliEndpoints(null, targetValues, mode);
+                var classified = EndpointParser.ClassifyCliEndpoints(null, targetValues, mode, new SelectorKindCheck(expectedKind));
                 var wildcard = RemoteExpand.ClassifiedHasWildcard(classified);
                 RemoteExpand.ValidateFilterUsage(nameFilter, wildcard);
                 if (wildcard)
@@ -242,7 +242,7 @@ public static class SyncCommon
 
         if (hasCli)
         {
-            var classified = EndpointParser.ClassifyCliEndpoints(originValues, targetValues, mode);
+            var classified = EndpointParser.ClassifyCliEndpoints(originValues, targetValues, mode, new SelectorKindCheck(expectedKind));
             var wildcard = RemoteExpand.ClassifiedHasWildcard(classified);
             RemoteExpand.ValidateFilterUsage(nameFilter, wildcard);
             if (wildcard)
@@ -347,12 +347,17 @@ public static class SyncCommon
         }
     }
 
-    /// <summary>Validate <c>--filter</c> and report whether <c>workspaceId:*</c> needs an API expand.</summary>
+    /// <summary>
+    /// Validate selectors and <c>--filter</c>, and report whether <c>workspaceId:*</c> needs an API expand.
+    /// Runs once before sign-in, so it is where link selectors of <paramref name="expectedKind"/> warn about
+    /// unrecognised type segments.
+    /// </summary>
     public static bool CliNeedsWildcardExpand(
         IReadOnlyList<string>? originValues,
         IReadOnlyList<string>? targetValues,
         CommandMode mode,
-        string? nameFilter)
+        string? nameFilter,
+        string? expectedKind = null)
     {
         if (originValues is not { Count: > 0 } && targetValues is not { Count: > 0 })
         {
@@ -360,7 +365,8 @@ public static class SyncCommon
             return false;
         }
 
-        var classified = EndpointParser.ClassifyCliEndpoints(originValues, targetValues, mode);
+        var kindCheck = expectedKind is null ? null : new SelectorKindCheck(expectedKind, Panels.Warn);
+        var classified = EndpointParser.ClassifyCliEndpoints(originValues, targetValues, mode, kindCheck);
         var wildcard = RemoteExpand.ClassifiedHasWildcard(classified);
         RemoteExpand.ValidateFilterUsage(nameFilter, wildcard);
         return wildcard;

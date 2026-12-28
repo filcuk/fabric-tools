@@ -150,7 +150,7 @@ public static class SemanticModelRoleSync
                 listItems: listItems,
                 kindLabel: SyncCommon.KindExpandLabels[ManifestKinds.SemanticModel]);
 
-            if (SyncCommon.CliNeedsWildcardExpand(null, req.TargetValues, CommandMode.Delete, req.NameFilter))
+            if (SyncCommon.CliNeedsWildcardExpand(null, req.TargetValues, CommandMode.Delete, req.NameFilter, ManifestKinds.SemanticModel))
             {
                 client = SyncCommon.OpenClient(makeClient);
                 using (ActivityStatus.Busy(ActivityStatus.StatusDetail(StatusLabel, "expanding selectors")))

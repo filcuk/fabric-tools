@@ -221,7 +221,7 @@ public static class SyncOrchestrator
     {
         TClient? expandClient = null;
         ResolvedBundle bundle;
-        if (SyncCommon.CliNeedsWildcardExpand(req.OriginValues, req.TargetValues, req.Mode, req.NameFilter))
+        if (SyncCommon.CliNeedsWildcardExpand(req.OriginValues, req.TargetValues, req.Mode, req.NameFilter, spec.Kind))
         {
             expandClient = SyncCommon.OpenClient(spec.MakeClient);
             var listItems = SyncCommon.ListItemsFnForKind(spec.Kind, expandClient);
