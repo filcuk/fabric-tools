@@ -32,6 +32,50 @@ jobs:
       - name: Build exe and zip
         run: powershell -ExecutionPolicy Bypass -File .\scripts\build_exe.ps1
 
+      - name: Build release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $repo = "https://github.com/$env:GITHUB_REPOSITORY"
+          $breakingUrl = "$repo/blob/$tag/BREAKING.md"
+          $anchor = $tag.ToLowerInvariant().Replace('.', '')
+
+          # This tag's section of BREAKING.md (up to the next "## " heading), or "- None".
+          $section = @()
+          $inSection = $false
+          foreach ($line in Get-Content BREAKING.md) {
+            if ($line -match '^## ') {
+              if ($inSection) { break }
+              $inSection = $line.Trim() -eq "## $tag"
+              continue
+            }
+            if ($inSection) { $section += $line }
+          }
+          $breaking = ($section -join "`n").Trim()
+          if (-not $breaking) { $breaking = '- None' }
+
+          $generated = gh api "repos/$env:GITHUB_REPOSITORY/releases/generate-notes" -f tag_name=$tag --jq .body
+          if ($LASTEXITCODE -ne 0) { throw "Could not generate release notes" }
+
+          $notes = @(
+            '> [!CAUTION]'
+            '> This is in early development. Functionality may change, flags may change.  '
+            "> Review [BREAKING.md]($breakingUrl) or release notes carefully on every update.  "
+            ''
+            "## [Breaking Changes]($breakingUrl#$anchor)"
+            $breaking
+            ''
+            ($generated -join "`n").Trim()
+            ''
+            '---'
+            ''
+            '> [!TIP]'
+            "> First time? See [quick start]($repo#quick-start)"
+          ) -join "`n"
+          Set-Content release-notes.md $notes -NoNewline
+          Get-Content release-notes.md
+
       - name: Attach to a draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -43,5 +87,5 @@ jobs:
           if ($existing -contains $tag) {
             gh release upload $tag $files --clobber
           } else {
-            gh release create $tag $files --draft --prerelease --verify-tag --generate-notes --title "Fabric Tools $tag"
+            gh release create $tag $files --draft --prerelease --verify-tag --notes-file release-notes.md --title "Fabric Tools $tag"
           }
