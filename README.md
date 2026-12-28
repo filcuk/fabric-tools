@@ -203,5 +203,5 @@ Remove-Item "$env:LOCALAPPDATA\.IdentityService\fabric-tools.nocae" -ErrorAction
 ## Reference
 
 - Command map (every command and flag, with examples): [filcuk.github.io/fabric-tools](https://filcuk.github.io/fabric-tools/)
-- Flags: [FLAGS.md](FLAGS.md)
+- Flag rules: [FLAGS.md](FLAGS.md)
 - License: [LICENSE](LICENSE)

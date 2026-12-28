@@ -228,6 +228,11 @@ const showIssues = () => document.getElementById("showIssues").checked;
 // Groups whose commands are deliberately shaped differently from the per-kind verbs (left out of the peer check).
 const PEER_SKIP = new Set(["pack", "inspect", "manifest", "setup", "env", "debug"]);
 const PEER_SHARE = 0.6; // an option most same-verb commands have (≥ 60%) is a gap where it is missing
+// Short letters deliberately shared by several long options (see FLAGS.md → Intended shared letters).
+// Listed under Short letters, not reported as clashes; a long option outside the list still is.
+const ALLOWED_SHARED = {
+  "-i": { why: "include / exclude (scope) modifiers", longs: ["--include-schedules", "--include-outputs", "--independent", "--interactive"] },
+};
 
 /** Per-command issues ({cmd: [{long, type, msg}]}), the global list and the letter / long indexes. */
 const issueCache = {};
@@ -244,7 +249,10 @@ function buildIssues() {
 
   for (const [s, longs] of Object.entries(byShort)) {
     const names = Object.keys(longs);
-    if (names.length > 1) {
+    const allowed = ALLOWED_SHARED[s];
+    if (names.length > 1 && allowed && names.every(l => allowed.longs.includes(l))) {
+      global.push({ type: "allowed", html: `<span class="k">${esc(s)}</span> means ${names.map(l => `<code>${esc(l)}</code>`).join(", ")} <span style="color:var(--dim)">— ${esc(allowed.why)}</span>` });
+    } else if (names.length > 1) {
       global.push({ type: "clash", html: `<span class="k">${esc(s)}</span> means ${names.map(l => `<code>${esc(l)}</code>`).join(", ")}` });
       for (const [l, cmds] of Object.entries(longs)) for (const c of cmds)
         add(c, l, "clash", `${s} also means ${names.filter(x => x !== l).join(", ")} elsewhere`);
@@ -621,20 +629,21 @@ document.getElementById("matrix").addEventListener("mouseleave", () => highlight
 function renderFlags() {
   const { global, byShort, byLong } = computeIssues();
   const link = c => c === "(root)" ? c : `<a data-p="${esc(c)}">${esc(c)}</a>`;
-  const kinds = { clash: "Short letter with several meanings", short: "Long option with differing shorts", initial: "Short does not match initial", peer: "Missing compared with same-verb commands" };
+  const kinds = { clash: "Short letter with several meanings", short: "Long option with differing shorts", initial: "Short does not match initial", peer: "Missing compared with same-verb commands", allowed: "Intended shared letters" };
   let h = "";
   for (const [type, title] of Object.entries(kinds)) {
     const items = global.filter(i => i.type === type);
     if (items.length) h += `<h3>${title} (${items.length})</h3><ul class="issues">${items.map(i => `<li>${i.html}</li>`).join("")}</ul>`;
   }
-  if (!global.length) h += `<h3>Possible inconsistencies</h3><ul class="issues"><li>None found.</li></ul>`;
+  if (!global.some(i => i.type !== "allowed")) h += `<h3>Possible inconsistencies</h3><ul class="issues"><li>None found.</li></ul>`;
   h += `<div class="legend">Same-verb check skips ${[...PEER_SKIP].join(", ")} and flags an option present on ≥ ${PEER_SHARE * 100}% of a verb's commands.</div>`;
   h += `<h3>Short letters in use</h3><table><tr><th>Short</th><th>Long</th><th>Commands</th></tr>`;
   const letters = Object.keys(byShort).sort((a, b) => a.localeCompare(b));
   for (const s of letters) {
     const longs = Object.entries(byShort[s]);
+    const intended = ALLOWED_SHARED[s] && longs.every(([l]) => ALLOWED_SHARED[s].longs.includes(l));
     longs.forEach(([l, cmds], i) => {
-      h += `<tr class="${longs.length > 1 ? "clash" : ""}">${i === 0 ? `<td class="flag" rowspan="${longs.length}"><span class="s">${esc(s)}</span></td>` : ""}
+      h += `<tr class="${longs.length > 1 && !intended ? "clash" : ""}">${i === 0 ? `<td class="flag" rowspan="${longs.length}"><span class="s">${esc(s)}</span></td>` : ""}
         <td class="flag">${esc(l)}</td><td class="cmdlist">${cmds.length} · ${cmds.map(link).join(", ")}</td></tr>`;
     });
   }

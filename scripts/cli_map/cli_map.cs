@@ -1,4 +1,5 @@
-// Dumps the live fabric-tools command tree (CliApp.Build()) into cli_map.html → dist/cli-map.html.
+// Dumps the live fabric-tools command tree (CliApp.Build()) into cli_map.html → dist/cli-map.html,
+// plus the same data as cli-map.json next to it (the flag inventory agents read instead of the HTML).
 // Run from the repo root: dotnet run scripts/cli_map/cli_map.cs
 #:property TargetFramework=net10.0-windows
 #:property PublishAot=false
@@ -80,7 +81,9 @@ if (!template.Contains(Marker, StringComparison.Ordinal))
 
 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 File.WriteAllText(output, template.Replace(Marker, json));
-Console.WriteLine($"Wrote {Path.GetRelativePath(Environment.CurrentDirectory, output)}");
+var jsonPath = Path.Combine(Path.GetDirectoryName(output)!, "cli-map.json");
+File.WriteAllText(jsonPath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
+Console.WriteLine($"Wrote {Path.GetRelativePath(Environment.CurrentDirectory, output)} and {Path.GetRelativePath(Environment.CurrentDirectory, jsonPath)}");
 return 0;
 
 static string ScriptPath([CallerFilePath] string path = "") => path;
