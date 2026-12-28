@@ -56,9 +56,10 @@ public sealed class SemanticModelRoleRequest
 /// </summary>
 public static class SemanticModelRoleSync
 {
-    private const string StatusLabel = "semantic-model";
+    internal const string StatusLabel = "semantic-model";
 
-    private sealed record ResolvedModel(string WorkspaceId, string WorkspaceName, string? WorkspaceType, string WorkspaceLabel, string ModelId, string ModelName, string ModelLabel);
+    /// <summary>A target model with the names XMLA needs and the labels messages use.</summary>
+    internal sealed record ResolvedModel(string WorkspaceId, string WorkspaceName, string? WorkspaceType, string WorkspaceLabel, string ModelId, string ModelName, string ModelLabel);
 
     public static int RunSemanticModelRoleCommand(
         SemanticModelRoleRequest request,
@@ -81,7 +82,7 @@ public static class SemanticModelRoleSync
         }
     }
 
-    private static string PowerBiToken(Func<string, string?>? getEnv) =>
+    internal static string PowerBiToken(Func<string, string?>? getEnv) =>
         TokenProviders.GetAccessToken(AuthChain.CreateCredential(getEnv: getEnv), AuthScopes.PowerBi).Token;
 
     private static int Run(
@@ -261,7 +262,7 @@ public static class SemanticModelRoleSync
         return client;
     }
 
-    private static ResolvedModel ResolveModel(FabricClient client, Target target)
+    internal static ResolvedModel ResolveModel(FabricClient client, Target target)
     {
         JsonObject workspace, item;
         try
@@ -360,9 +361,25 @@ public static class SemanticModelRoleSync
         List<ResolvedModel> models,
         IXmlaRoleClient roleClient,
         Func<string> getToken,
+        CancellationToken cancel) =>
+        PrintOutcomes(InvokeEach(models, _ => changes, roleClient, getToken, req.GetEnv, cancel), printRoles: true) ? ExitCodes.Api : ExitCodes.Ok;
+
+    /// <summary>One model's XMLA outcome: a result, or the error that stopped it.</summary>
+    internal sealed record Outcome(ResolvedModel Model, XmlaRolesResult? Result, XmlaRolesException? Error);
+
+    /// <summary>
+    /// Read (no changes) or change each model in turn under one token and one spinner. A failure is kept and the next model still
+    /// runs; Ctrl+C stops the remaining models.
+    /// </summary>
+    internal static List<Outcome> InvokeEach(
+        IReadOnlyList<ResolvedModel> models,
+        Func<ResolvedModel, IReadOnlyList<RoleChange>> changesFor,
+        IXmlaRoleClient roleClient,
+        Func<string> getToken,
+        Func<string, string?>? getEnv,
         CancellationToken cancel)
     {
-        var outcomes = new List<(ResolvedModel Model, XmlaRolesResult? Result, XmlaRolesException? Error)>();
+        var outcomes = new List<Outcome>();
         using (ActivityStatus.Busy(ActivityStatus.StatusDetail(StatusLabel, "acquiring token")))
         {
             var token = getToken();
@@ -377,20 +394,20 @@ public static class SemanticModelRoleSync
                 {
                     var result = XmlaRoles.Invoke(
                         roleClient,
-                        changes,
+                        changesFor(model),
                         model.WorkspaceId,
                         model.WorkspaceName,
                         model.WorkspaceType,
                         model.ModelName,
                         token,
                         ShowStage,
-                        req.GetEnv,
+                        getEnv,
                         interrupt.Token);
-                    outcomes.Add((model, result, null));
+                    outcomes.Add(new Outcome(model, result, null));
                 }
                 catch (XmlaRolesException exc)
                 {
-                    outcomes.Add((model, null, exc));
+                    outcomes.Add(new Outcome(model, null, exc));
                     if (exc.Code == "cancelled")
                     {
                         // Ctrl+C ends the whole run; the remaining models are not touched.
@@ -400,14 +417,22 @@ public static class SemanticModelRoleSync
             }
         }
 
+        return outcomes;
+    }
+
+    /// <summary><c>Sales (2222222) in Dev (1111111)</c>.</summary>
+    internal static string Where(ResolvedModel model) => $"{DisplayFormat.FormatItemRef(model.ModelName, model.ModelId)} in {model.WorkspaceLabel}";
+
+    /// <summary>Print each result line (and its roles JSON when <paramref name="printRoles"/>) or error panel; true when any failed.</summary>
+    internal static bool PrintOutcomes(IEnumerable<Outcome> outcomes, bool printRoles)
+    {
         var failed = false;
         foreach (var (model, result, error) in outcomes)
         {
-            var where = $"{DisplayFormat.FormatItemRef(model.ModelName, model.ModelId)} in {model.WorkspaceLabel}";
             if (result is not null)
             {
-                Echo.Line($"{where}: {result.Message}", Palette.Ok);
-                if (result.Roles.Count > 0)
+                Echo.Line($"{Where(model)}: {result.Message}", Palette.Ok);
+                if (printRoles && result.Roles.Count > 0)
                 {
                     Echo.Line(PyJson.Dumps(RoleJson.Document(result.Roles)));
                 }
@@ -415,18 +440,24 @@ public static class SemanticModelRoleSync
                 continue;
             }
 
-            if (error!.Code == "cancelled")
-            {
-                throw SyncCommon.ExitWarn(error.Message);
-            }
-
-            var stage = error.Stage is { Length: > 0 } ? $" (stage={error.Stage})" : string.Empty;
-            var code = error.Code is { Length: > 0 } ? $" [{error.Code}]" : string.Empty;
-            var detail = error.Detail is { Length: > 0 } ? $"\n{error.Detail}" : string.Empty;
-            Panels.Error($"{where}: {error.Message}{stage}{code}{detail}");
+            PrintError(model, error!);
             failed = true;
         }
 
-        return failed ? ExitCodes.Api : ExitCodes.Ok;
+        return failed;
+    }
+
+    /// <summary>Error panel with stage, code and detail; Ctrl+C ends the command instead.</summary>
+    internal static void PrintError(ResolvedModel model, XmlaRolesException error)
+    {
+        if (error.Code == "cancelled")
+        {
+            throw SyncCommon.ExitWarn(error.Message);
+        }
+
+        var stage = error.Stage is { Length: > 0 } ? $" (stage={error.Stage})" : string.Empty;
+        var code = error.Code is { Length: > 0 } ? $" [{error.Code}]" : string.Empty;
+        var detail = error.Detail is { Length: > 0 } ? $"\n{error.Detail}" : string.Empty;
+        Panels.Error($"{Where(model)}: {error.Message}{stage}{code}{detail}");
     }
 }

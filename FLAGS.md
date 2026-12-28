@@ -63,6 +63,8 @@ If a command ever needs both flags of a pair, one of them must change.
 | `--member` | `-m` stays `--manifest` everywhere |
 | `--table`, `--column`, `--access`, `--permission` (`semantic-model role …`) | `-t`, `-c`, `-a`, `-p` are taken by other options |
 | `--expression`, `--description` (`semantic-model role …`) | `-e` is the exclude family; `-d` is `--dry-run` |
+| `--prune` (`semantic-model role apply\|compare`) | `-p` is `--publish` / `--parameter` |
+| `--include-members` (`semantic-model role export\|compare\|apply`) | Long-only for now; it would fit the `-i` include family |
 
 ## Disabled flags
 

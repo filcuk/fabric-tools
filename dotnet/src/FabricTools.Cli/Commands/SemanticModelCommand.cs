@@ -182,9 +182,79 @@ internal static class SemanticModelCommand
             filter,
             ols,
             member,
+            RoleFileAction(
+                "export",
+                "Write roles of semantic model(s) to *.roles.json file(s) via XMLA.",
+                Sync.Kinds.RoleFileAction.Export,
+                OptionHelp("Model(s) to read: workspace:artifact or workspace:*."),
+                OptionHelp("Roles file path or stem (default: <model>.roles.json)."),
+                "Resolve targets and paths only; do not call XMLA."),
+            RoleFileAction(
+                "compare",
+                "Compare a roles file (or another model's roles) with semantic model roles via XMLA.",
+                Sync.Kinds.RoleFileAction.Compare,
+                OptionHelp("Source: a *.roles.json file, or workspace:artifact to compare with another model."),
+                OptionHelp("Model(s) to compare: workspace:artifact or workspace:* (either flag may hold the file)."),
+                "Resolve targets and read files only; do not call XMLA."),
+            RoleFileAction(
+                "apply",
+                "Make semantic model roles match a roles file (or another model) via XMLA.",
+                Sync.Kinds.RoleFileAction.Apply,
+                OptionHelp("Source: a *.roles.json file, or workspace:artifact to copy another model's roles."),
+                OptionHelp("Model(s) to change: workspace:artifact or workspace:*; one source may go to several models."),
+                "Read the models and print the planned changes; do not change them."),
         };
         CliApp.ShowHelpWhenBare(group);
         return group;
+    }
+
+    /// <summary><c>role export|compare|apply</c>: from → to like the sync commands, plus prune / members scope.</summary>
+    private static Command RoleFileAction(
+        string name, string description, Sync.Kinds.RoleFileAction action, string originHelp, string targetHelp, string dryRunHelp)
+    {
+        var export = action == Sync.Kinds.RoleFileAction.Export;
+        var origin = Origin(originHelp);
+        origin.Required = export;
+        var target = Target(targetHelp);
+        var filter = Filter();
+        var includeMembers = Flag("--include-members", null, OptionHelp(export
+            ? "Write role members too (they usually differ per environment)."
+            : "Also add / remove members, for roles whose source lists them."));
+        var prune = Flag("--prune", null, OptionHelp(action == Sync.Kinds.RoleFileAction.Apply
+            ? "Delete roles that are on the model but not in the source."
+            : "Also show roles that are on the model but not in the source."));
+        var silent = Silent();
+        var dryRun = DryRun(OptionHelp(dryRunHelp));
+        var command = new Command(name, description) { origin, target };
+        if (!export)
+        {
+            command.Options.Add(prune);
+        }
+
+        command.Options.Add(includeMembers);
+        command.Options.Add(filter);
+        if (action != Sync.Kinds.RoleFileAction.Compare)
+        {
+            command.Options.Add(silent);
+        }
+
+        command.Options.Add(dryRun);
+        command.SetAction(parse => SemanticModelRoleFileSync.RunRoleFileCommand(
+            new SemanticModelRoleFileRequest
+            {
+                Action = action,
+                OriginValues = Values(parse, origin),
+                TargetValues = Values(parse, target),
+                NameFilter = parse.GetValue(filter),
+                Prune = !export && parse.GetValue(prune),
+                IncludeMembers = parse.GetValue(includeMembers),
+                Silent = action == Sync.Kinds.RoleFileAction.Compare || parse.GetValue(silent),
+                DryRun = parse.GetValue(dryRun),
+                GetEnv = GetEnv,
+            },
+            MakeRoleClient?.Invoke() ?? new TomRoleClient(),
+            MakeClient));
+        return command;
     }
 
     private static Option<string?> RoleOption() => RequiredText("--role", "-r", "Model role name.");
