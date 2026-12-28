@@ -23,6 +23,14 @@ internal static class ItemJobCommand
         {
             target, manifest, filter, silent, dryRun, noWait, notify,
         };
+
+        // Only jobs that take parameters get the option.
+        var parameter = spec.Parameters is null ? null : Multi("--parameter", "-p", ParameterJobHelp);
+        if (parameter is not null)
+        {
+            command.Options.Add(parameter);
+        }
+
         command.SetAction(parse => ItemJobRunner.RunItemJobCommand(
             spec,
             new ItemJobRequest
@@ -34,6 +42,7 @@ internal static class ItemJobCommand
                 DryRun = parse.GetValue(dryRun),
                 NoWait = parse.GetValue(noWait),
                 Notify = parse.GetValue(notify),
+                Parameters = parameter is null ? null : Values(parse, parameter),
                 GetEnv = getEnv(),
             },
             makeClient(),

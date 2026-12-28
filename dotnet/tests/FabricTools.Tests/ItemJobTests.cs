@@ -123,6 +123,7 @@ public class ItemJobTests
         bool dryRun = false,
         bool noWait = false,
         bool readOnly = false,
+        IReadOnlyList<string>? parameters = null,
         Func<FabricClient>? makeClient = null,
         CancellationToken cancel = default) =>
         ItemJobRunner.RunItemJobCommand(
@@ -134,6 +135,7 @@ public class ItemJobTests
                 Silent = silent,
                 DryRun = dryRun,
                 NoWait = noWait,
+                Parameters = parameters,
                 GetEnv = name => readOnly && name == ReadOnlyGuard.ReadOnlyEnv ? "1" : null,
             },
             makeClient ?? fake.Http.Fabric,
@@ -378,5 +380,69 @@ public class ItemJobTests
         var text = Echo.StripAnsi(output.ToString());
         Assert.All(["--no-wait", "-w", "--target", "--manifest", "--filter", "--silent", "--dry-run", "--notify"], flag => Assert.Contains(flag, text, StringComparison.Ordinal));
         Assert.DoesNotContain("--origin", text, StringComparison.Ordinal);
+        Assert.Equal(group == "notebook", text.Contains("--parameter", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void NotebookParametersAreSentTyped()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake { Type = "Notebook" };
+        Assert.Equal(ExitCodes.Ok, Run(fake, ItemJobSpecs.NotebookRun, parameters: ["env=prod", "n:int=5", "rate:float=0.5", "debug:bool=true", "q=a=b,c"]));
+        var start = fake.Http.Requests.Single(r => r.Path.EndsWith("/jobs/RunNotebook/instances", StringComparison.Ordinal));
+        Assert.Equal(
+            """{"executionData":{"parameters":{"env":{"value":"prod","type":"string"},"n":{"value":5,"type":"int"},"rate":{"value":0.5,"type":"float"},"debug":{"value":true,"type":"bool"},"q":{"value":"a=b,c","type":"string"}}}}""",
+            start.Json!.ToJsonString());
+    }
+
+    [Fact]
+    public void NoParametersSendsNoBody()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake { Type = "Notebook" };
+        Assert.Equal(ExitCodes.Ok, Run(fake, ItemJobSpecs.NotebookRun));
+        Assert.Empty(fake.Http.Requests.Single(r => r.Path.EndsWith("/jobs/RunNotebook/instances", StringComparison.Ordinal)).Body);
+    }
+
+    [Fact]
+    public void ParametersShowInDryRunAndConfirm()
+    {
+        var fake = new Fake { Type = "Notebook" };
+        using (var scope = new ConsoleScope())
+        {
+            Assert.Equal(ExitCodes.Ok, Run(fake, ItemJobSpecs.NotebookRun, dryRun: true, parameters: ["env=prod", "n:int=5"]));
+            Assert.Contains(
+                "[dry-run] would run notebook Load Sales (aaaaaaa) in Dev (1111111) · parameters: env=prod, n=5", scope.Out.Output, StringComparison.Ordinal);
+        }
+
+        using (var scope = new ConsoleScope("n\n"))
+        {
+            Assert.Equal(ExitCodes.User, Run(fake, ItemJobSpecs.NotebookRun, silent: false, parameters: ["env=prod"]));
+            Assert.Contains("  - notebook Load Sales (aaaaaaa) in Dev (1111111) · parameters: env=prod", Echo.StripAnsi(scope.Out.Output), StringComparison.Ordinal);
+        }
+
+        Assert.Empty(fake.Started);
+    }
+
+    [Theory]
+    [InlineData("n:int=x", "--parameter n: 'x' is not a valid int.")]
+    [InlineData("novalue", "must look like name=value")]
+    public void BadParametersStopBeforeAnyRequest(string parameter, string message)
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake { Type = "Notebook" };
+        Assert.Equal(ExitCodes.User, Run(fake, ItemJobSpecs.NotebookRun, parameters: [parameter]));
+        Assert.Contains(message, Unwrapped(scope), StringComparison.Ordinal);
+        Assert.Empty(fake.Http.Requests);
+    }
+
+    [Fact]
+    public void JobsWithoutParametersRejectThem()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake { Type = "Dataflow" };
+        Assert.Equal(ExitCodes.User, Run(fake, ItemJobSpecs.DataflowRefresh, parameters: ["a=1"]));
+        Assert.Contains("dataflow refresh does not take --parameter.", Unwrapped(scope), StringComparison.Ordinal);
+        Assert.Empty(fake.Http.Requests);
     }
 }

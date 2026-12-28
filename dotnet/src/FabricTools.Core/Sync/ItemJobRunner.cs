@@ -10,6 +10,12 @@ namespace FabricTools.Sync;
 /// <summary>Builds the poll hook that returns live spinner detail for one started job (or <c>null</c> for none).</summary>
 public delegate Func<string?> JobProgressFactory(FabricClient client, Target target, ItemJobStart job);
 
+/// <summary>
+/// Builds <c>executionData.parameters</c> for one target from <c>--parameter</c> values; throws <see cref="ParseException"/>
+/// when a value does not fit.
+/// </summary>
+public delegate JsonObject JobParametersBuilder(FabricClient client, Target target, IReadOnlyList<JobParameter> parameters);
+
 /// <summary>How one kind runs or refreshes remotely (mirrors <c>sync/item_job.ItemJobSpec</c>).</summary>
 public sealed record ItemJobSpec
 {
@@ -32,6 +38,9 @@ public sealed record ItemJobSpec
     public JsonObject? ExecutionData { get; init; }
 
     public JobProgressFactory? Progress { get; init; }
+
+    /// <summary><c>null</c> when the job takes no parameters (no <c>--parameter</c> option).</summary>
+    public JobParametersBuilder? Parameters { get; init; }
 }
 
 /// <summary>One run / refresh invocation.</summary>
@@ -51,6 +60,9 @@ public sealed class ItemJobRequest
 
     /// <summary>Desktop notification once every job has ended.</summary>
     public bool Notify { get; init; }
+
+    /// <summary>Raw <c>--parameter</c> values (<c>name[:type]=value</c>).</summary>
+    public IReadOnlyList<string>? Parameters { get; init; }
 
     public Func<string, string?>? GetEnv { get; init; }
 }
@@ -81,9 +93,11 @@ public static class ItemJobRunner
         }
 
         notifier = request.Notify ? notifier ?? DesktopNotifier.Default : null;
+        List<JobParameter> parameters;
         try
         {
             SyncCommon.EnforceReadonlyMutation($"{spec.Noun} {spec.Verb}", request.DryRun, request.GetEnv);
+            parameters = ParseParameters(spec, request.Parameters);
         }
         catch (SyncExitException exit)
         {
@@ -95,23 +109,50 @@ public static class ItemJobRunner
             spec.Verb,
             new ItemJobSelection(request.TargetValues, request.Manifest, request.NameFilter),
             makeClient,
-            (client, targets) => Run(spec, request, client, targets, makePowerBi ?? (() => new PowerBiClient()), notifier, cancel));
+            (client, targets) => Run(spec, request, parameters, client, targets, makePowerBi ?? (() => new PowerBiClient()), notifier, cancel));
+    }
+
+    /// <summary>Reject bad <c>--parameter</c> values before signing in.</summary>
+    private static List<JobParameter> ParseParameters(ItemJobSpec spec, IReadOnlyList<string>? values)
+    {
+        if (values is not { Count: > 0 })
+        {
+            return [];
+        }
+
+        if (spec.Parameters is null)
+        {
+            throw SyncCommon.ExitError($"{spec.Noun} {spec.Verb} does not take --parameter.");
+        }
+
+        try
+        {
+            return ItemJobParameters.Parse(values);
+        }
+        catch (ParseException exc)
+        {
+            throw SyncCommon.ExitError(exc.Message);
+        }
     }
 
     private static int Run(
         ItemJobSpec spec,
         ItemJobRequest req,
+        List<JobParameter> parameters,
         FabricClient client,
         List<JobTarget> targets,
         Func<PowerBiClient> makePowerBi,
         IDesktopNotifier? notifier,
         CancellationToken cancel)
     {
+        // Built before dry-run and confirm, so a value that does not fit fails before anything starts.
+        var executionData = targets.Select(t => ExecutionDataFor(spec, client, t.Target, parameters)).ToList();
+        var suffix = parameters.Count > 0 ? $" · parameters: {ItemJobParameters.Display(parameters)}" : string.Empty;
         if (req.DryRun)
         {
             foreach (var target in targets)
             {
-                Echo.Line($"[dry-run] would {spec.Verb} {spec.Label} {target.Where}", Palette.Ok);
+                Echo.Line($"[dry-run] would {spec.Verb} {spec.Label} {target.Where}{suffix}", Palette.Ok);
             }
 
             return ExitCodes.Ok;
@@ -120,14 +161,37 @@ public static class ItemJobRunner
         if (!req.Silent)
         {
             Prompts.ConfirmOrAbort(
-                string.Join('\n', targets.Select(t => $"  - {spec.Label} {t.Where}")
+                string.Join('\n', targets.Select(t => $"  - {spec.Label} {t.Where}{suffix}")
                     .Prepend($"About to {spec.Verb} {spec.Label}(s):")
                     .Append("Are you sure?")),
                 silent: false,
                 getEnv: req.GetEnv);
         }
 
-        return Execute(spec, client, makePowerBi, targets, req.NoWait, notifier, cancel) ? ExitCodes.Ok : ExitCodes.Api;
+        return Execute(spec, client, makePowerBi, targets, executionData, req.NoWait, notifier, cancel) ? ExitCodes.Ok : ExitCodes.Api;
+    }
+
+    /// <summary>The spec's fixed <c>executionData</c> plus <c>parameters</c> for <paramref name="target"/>.</summary>
+    private static JsonObject? ExecutionDataFor(ItemJobSpec spec, FabricClient client, Target target, List<JobParameter> parameters)
+    {
+        if (parameters.Count == 0 || spec.Parameters is null)
+        {
+            return spec.ExecutionData;
+        }
+
+        JsonObject built;
+        try
+        {
+            built = spec.Parameters(client, target, parameters);
+        }
+        catch (ParseException exc)
+        {
+            throw SyncCommon.ExitError(exc.Message);
+        }
+
+        var data = spec.ExecutionData?.DeepClone().AsObject() ?? [];
+        data["parameters"] = built;
+        return data;
     }
 
     /// <summary>Start each job in order (and wait unless <paramref name="noWait"/>); false when any failed.</summary>
@@ -136,6 +200,7 @@ public static class ItemJobRunner
         FabricClient client,
         Func<PowerBiClient> makePowerBi,
         List<JobTarget> targets,
+        List<JsonObject?> executionData,
         bool noWait,
         IDesktopNotifier? notifier,
         CancellationToken cancel)
@@ -148,7 +213,7 @@ public static class ItemJobRunner
 
         return RunSteps(
             spec,
-            [.. targets.Select(target => new JobStep(target, report => Start(spec, client, powerBi, target.Target, report)))],
+            [.. targets.Select((target, i) => new JobStep(target, report => Start(spec, client, powerBi, target.Target, executionData[i], report)))],
             noWait,
             notifier,
             cancel);
@@ -281,7 +346,7 @@ public static class ItemJobRunner
 
     /// <summary>Start one job; returns its id and the call that waits for it.</summary>
     private static (string? JobId, Action<CancellationToken> Wait) Start(
-        ItemJobSpec spec, FabricClient client, PowerBiClient? powerBi, Target target, Action<string> report)
+        ItemJobSpec spec, FabricClient client, PowerBiClient? powerBi, Target target, JsonObject? executionData, Action<string> report)
     {
         if (powerBi is not null)
         {
@@ -289,7 +354,7 @@ public static class ItemJobRunner
             return (refresh.RefreshId ?? refresh.RequestId, cancel => powerBi.WaitForDatasetRefresh(refresh, cancel: cancel));
         }
 
-        var job = client.RunOnDemandItemJob(target.WorkspaceId, target.ItemId!, spec.JobType!, spec.ExecutionData);
+        var job = client.RunOnDemandItemJob(target.WorkspaceId, target.ItemId!, spec.JobType!, executionData);
         return (job.JobInstanceId ?? job.Location, cancel => client.WaitForItemJob(job, ProgressHook(spec, client, target, job, report), cancel));
     }
 
