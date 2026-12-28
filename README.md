@@ -105,7 +105,7 @@ fabric-tools pipeline history -t <workspaceId>:<pipelineId> -l 20
 fabric-tools semantic-model watch -t <workspaceId>:<modelId>
 ```
 
-`-p` / `--parameter` takes `name=value` or `name:type=value` (`string`, `int`, `float`, `bool`), one per flag.
+`-p` / `--parameter` takes `name=value` or `name:type=value` (`string`, `int`, `float`, `bool`), one per flag. Pipelines take values as their parameters are declared (including JSON for array / object parameters), so the type can be left out: `fabric-tools pipeline run -t <workspaceId>:<pipelineId> -p days=7 -p tables='["a","b"]'`.
 
 Add `--notify` to `run`, `refresh` or `watch` for a Windows notification when it finishes.
 

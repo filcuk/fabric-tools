@@ -146,7 +146,7 @@ public static class ItemJobRunner
         CancellationToken cancel)
     {
         // Built before dry-run and confirm, so a value that does not fit fails before anything starts.
-        var executionData = targets.Select(t => ExecutionDataFor(spec, client, t.Target, parameters)).ToList();
+        var executionData = targets.Select(t => ExecutionDataFor(spec, client, t, parameters)).ToList();
         var suffix = parameters.Count > 0 ? $" · parameters: {ItemJobParameters.Display(parameters)}" : string.Empty;
         if (req.DryRun)
         {
@@ -172,7 +172,7 @@ public static class ItemJobRunner
     }
 
     /// <summary>The spec's fixed <c>executionData</c> plus <c>parameters</c> for <paramref name="target"/>.</summary>
-    private static JsonObject? ExecutionDataFor(ItemJobSpec spec, FabricClient client, Target target, List<JobParameter> parameters)
+    private static JsonObject? ExecutionDataFor(ItemJobSpec spec, FabricClient client, JobTarget target, List<JobParameter> parameters)
     {
         if (parameters.Count == 0 || spec.Parameters is null)
         {
@@ -182,11 +182,11 @@ public static class ItemJobRunner
         JsonObject built;
         try
         {
-            built = spec.Parameters(client, target, parameters);
+            built = spec.Parameters(client, target.Target, parameters);
         }
         catch (ParseException exc)
         {
-            throw SyncCommon.ExitError(exc.Message);
+            throw SyncCommon.ExitError($"{spec.Label} {target.Where}: {exc.Message}");
         }
 
         var data = spec.ExecutionData?.DeepClone().AsObject() ?? [];

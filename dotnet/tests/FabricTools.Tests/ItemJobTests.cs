@@ -36,6 +36,9 @@ public class ItemJobTests
 
         public string Type { get; set; } = "DataPipeline";
 
+        /// <summary><c>pipeline-content.json</c> served by <c>getDefinition</c>.</summary>
+        public string Definition { get; set; } = Content;
+
         public Dictionary<string, Queue<string>> Statuses { get; } = [];
 
         public Func<SeenRequest, HttpResponseMessage?>? Intercept { get; set; }
@@ -69,7 +72,7 @@ public class ItemJobTests
                         ["parts"] = new JsonArray(new JsonObject
                         {
                             ["path"] = "pipeline-content.json",
-                            ["payload"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(Content)),
+                            ["payload"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(Definition)),
                             ["payloadType"] = "InlineBase64",
                         }),
                     },
@@ -380,7 +383,7 @@ public class ItemJobTests
         var text = Echo.StripAnsi(output.ToString());
         Assert.All(["--no-wait", "-w", "--target", "--manifest", "--filter", "--silent", "--dry-run", "--notify"], flag => Assert.Contains(flag, text, StringComparison.Ordinal));
         Assert.DoesNotContain("--origin", text, StringComparison.Ordinal);
-        Assert.Equal(group == "notebook", text.Contains("--parameter", StringComparison.Ordinal));
+        Assert.Equal(verb == "run", text.Contains("--parameter", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -434,6 +437,62 @@ public class ItemJobTests
         Assert.Equal(ExitCodes.User, Run(fake, ItemJobSpecs.NotebookRun, parameters: [parameter]));
         Assert.Contains(message, Unwrapped(scope), StringComparison.Ordinal);
         Assert.Empty(fake.Http.Requests);
+    }
+
+    private const string Declared = """
+        {"properties": {"activities": [], "parameters": {
+          "s": {"type": "String"}, "n": {"type": "Int", "defaultValue": 1}, "f": {"type": "Float"}, "b": {"type": "Bool"},
+          "arr": {"type": "Array"}, "obj": {"type": "Object"}, "sec": {"type": "SecureString"}}}}
+        """;
+
+    [Fact]
+    public void PipelineParametersFollowTheDeclaredTypes()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake { Definition = Declared };
+        Assert.Equal(ExitCodes.Ok, Run(
+            fake,
+            ItemJobSpecs.PipelineRun,
+            parameters: ["s=x", "n=5", "f=0.5", "b=false", "arr=[1, \"a\"]", "obj={\"k\": 2}", "sec:string=pw"]));
+        var start = fake.Http.Requests.Single(r => r.Path.EndsWith("/jobs/Pipeline/instances", StringComparison.Ordinal));
+        Assert.Equal(
+            """{"executionData":{"parameters":{"s":"x","n":5,"f":0.5,"b":false,"arr":[1,"a"],"obj":{"k":2},"sec":"pw"}}}""",
+            start.Json!.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData("missing=1", "pipeline Load Sales (aaaaaaa) in Dev (1111111): --parameter missing: the pipeline has no such parameter; it declares arr, b, f, n, obj, s, sec.")]
+    [InlineData("n=five", "--parameter n: 'five' is not a valid int.")]
+    [InlineData("n:string=5", "--parameter n: the pipeline declares it as int, not string.")]
+    [InlineData("arr={}", "--parameter arr: '{}' is not a JSON array.")]
+    public void BadPipelineParametersStopBeforeAnyStart(string parameter, string message)
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake { Definition = Declared };
+        Assert.Equal(ExitCodes.User, Run(fake, ItemJobSpecs.PipelineRun, dryRun: true, parameters: [parameter]));
+        Assert.Contains(message, Unwrapped(scope), StringComparison.Ordinal);
+        Assert.Empty(fake.Started);
+    }
+
+    [Fact]
+    public void PipelineWithoutDeclaredParameters()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake();
+        Assert.Equal(ExitCodes.User, Run(fake, ItemJobSpecs.PipelineRun, parameters: ["a=1"]));
+        Assert.Contains("--parameter a: the pipeline declares no parameters.", Unwrapped(scope), StringComparison.Ordinal);
+        Assert.Empty(fake.Started);
+    }
+
+    [Fact]
+    public void PipelineDryRunChecksParametersAndStartsNothing()
+    {
+        using var scope = new ConsoleScope();
+        var fake = new Fake { Definition = Declared };
+        Assert.Equal(ExitCodes.Ok, Run(fake, ItemJobSpecs.PipelineRun, target: $"{One},{B}", dryRun: true, parameters: ["n=2"]));
+        Assert.Equal(2, fake.Http.Requests.Count(r => r.Path.EndsWith("/getDefinition", StringComparison.Ordinal)));
+        Assert.Contains("· parameters: n=2", scope.Out.Output, StringComparison.Ordinal);
+        Assert.Empty(fake.Started);
     }
 
     [Fact]

@@ -29,6 +29,7 @@ public static class ItemJobSpecs
         Progressive = "running",
         JobType = "Pipeline",
         Progress = PipelineProgress.For,
+        Parameters = PipelineParameters.Build,
     };
 
     /// <summary>
