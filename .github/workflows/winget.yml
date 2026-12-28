@@ -1,0 +1,39 @@
+name: winget
+
+# Publishing a v* release opens a PR on microsoft/winget-pkgs with the new version of filcuk.fabric-tools.
+# Needs the WINGET_TOKEN secret: a classic PAT with the public_repo scope (wingetcreate forks winget-pkgs with it).
+# The package must already exist in winget-pkgs; the first version is submitted by hand (see DEVELOPMENT.md).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to submit (for example v0.8.0)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  winget:
+    if: startsWith(github.event.release.tag_name || inputs.tag, 'v')
+    runs-on: windows-latest
+    steps:
+      - name: Submit to winget-pkgs
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if (-not $env:WINGET_TOKEN) { throw "The WINGET_TOKEN secret is not set" }
+          $repo = "https://github.com/$env:GITHUB_REPOSITORY"
+          $version = $env:TAG.Substring(1)
+          $url = "$repo/releases/download/$env:TAG/fabric-tools.zip"
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          .\wingetcreate.exe update filcuk.fabric-tools `
+            --version $version `
+            --urls $url `
+            --release-notes-url "$repo/releases/tag/$env:TAG" `
+            --submit `
+            --token $env:WINGET_TOKEN
+          if ($LASTEXITCODE -ne 0) { throw "wingetcreate failed with exit code $LASTEXITCODE" }

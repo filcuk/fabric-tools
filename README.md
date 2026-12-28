@@ -22,6 +22,24 @@ Have you ever wanted to:
 
 ## Quick start
 
+1. Install with [winget](https://learn.microsoft.com/windows/package-manager/winget/), then open a new terminal:
+
+  ```powershell
+  winget install filcuk.fabric-tools
+  ```
+
+  _Update later with `winget upgrade filcuk.fabric-tools`._  
+  _Without winget, see [Manual install](#manual-install)._
+
+1. See available commands or use interactive wizard to get started:
+
+  ```powershell
+  fabric-tools --help
+  fabric-tools --interactive
+  ```
+
+### Manual install
+
 1. Download the [latest release](https://github.com/filcuk/fabric-tools/releases/download/latest/fabric-tools.zip)
 1. Unblock the zip (File → Properties), then unzip it
 1. Install in PowerShell, so that `fabric-tools` works from any folder _(optional but recommended)_:
@@ -31,13 +49,7 @@ Have you ever wanted to:
   ```
 
   _Restart your terminal or IDE to capture PATH change on first time install._  
-
-1. See available commands or use interactive wizard to get started:
-
-  ```powershell
-  fabric-tools --help
-  fabric-tools --interactive
-  ```
+  _Update later with `fabric-tools setup update`._
 
 > [!TIP]
 > Are you working with agents? Use `fabric-tools env` to set `FABRIC_TOOLS_READONLY=1` to block any destructive commands.
@@ -141,6 +153,7 @@ $env:FABRIC_TOOLS_ENDPOINT="http://127.0.0.1:5080"
 If you're in an IDE, restarting a terminal is not enough, the whole IDE must be restarted.  
 Otherwise check your PATH to see if it's pointing to the correct target.  
 You can run `.\fabric-tools setup status` to see the state of the intallation.  
+A winget install is updated and removed with `winget upgrade` / `winget uninstall`; `setup install`, `setup update` and `setup uninstall` refuse to change it.  
 
 ### Indefinite authentication
 
