@@ -280,13 +280,15 @@ public sealed class PowerBiClient : IServiceClient
             location);
     }
 
-    /// <summary>GET …/datasets/{datasetId}/refreshes (newest first).</summary>
-    public IReadOnlyList<JsonObject> ListDatasetRefreshes(string groupId, string datasetId, int top = 10) =>
+    /// <summary>
+    /// GET …/datasets/{datasetId}/refreshes (newest first); a null <paramref name="top"/> uses the service default (60).
+    /// </summary>
+    public IReadOnlyList<JsonObject> ListDatasetRefreshes(string groupId, string datasetId, int? top = 10) =>
         GetList(
             $"/groups/{groupId}/datasets/{datasetId}/refreshes",
             "Unexpected empty refresh history response",
             "Refresh history response missing 'value'",
-            new Dictionary<string, string> { ["$top"] = top.ToString(CultureInfo.InvariantCulture) });
+            top is { } count ? new Dictionary<string, string> { ["$top"] = count.ToString(CultureInfo.InvariantCulture) } : null);
 
     /// <summary>
     /// Poll refresh history until the started refresh completes. Matches the entry by <c>requestId</c>
@@ -319,6 +321,39 @@ public sealed class PowerBiClient : IServiceClient
 
             onPoll?.Invoke(entry);
         }
+    }
+
+    /// <summary>
+    /// History entry with <paramref name="requestId"/>, or null. A refresh that was only just accepted may not be listed yet,
+    /// so look a few times.
+    /// </summary>
+    public JsonObject? FindDatasetRefresh(string groupId, string datasetId, string requestId, int attempts = 3)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var entry = ListDatasetRefreshes(groupId, datasetId, top: null)
+                .FirstOrDefault(e => string.Equals(e.Text("requestId"), requestId, StringComparison.OrdinalIgnoreCase));
+            if (entry is not null || attempt >= attempts)
+            {
+                return entry;
+            }
+
+            RestTransport.Pause(RefreshPollSeconds, _sleep);
+        }
+    }
+
+    /// <summary>Raise unless a refresh that has ended is <c>Completed</c>.</summary>
+    public static void CheckFinishedRefresh(JsonObject entry)
+    {
+        var status = entry.Str("status");
+        if (status == "Completed")
+        {
+            return;
+        }
+
+        throw status is not null && RefreshFailedStatuses.Contains(status)
+            ? RefreshFailure(entry, status)
+            : new PowerBiApiException("Semantic model refresh ended in an unknown state", details: entry);
     }
 
     /// <summary>GET /groups/{groupId}/imports/{importId}.</summary>
@@ -372,35 +407,30 @@ public sealed class PowerBiClient : IServiceClient
 
     private static string Quote(string value) => "\"" + value.Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
 
-    private static PowerBiApiException RefreshFailure(JsonObject entry, string status)
+    /// <summary>Error code and description from a refresh history entry's <c>serviceExceptionJson</c>.</summary>
+    public static (string? Code, string? Description) RefreshError(JsonObject entry)
     {
-        var message = $"Semantic model refresh {status.ToLowerInvariant()}";
-        string? errorCode = null;
-        if (entry.Str("serviceExceptionJson") is { } raw && raw.Trim().Length > 0)
+        if (entry.Str("serviceExceptionJson") is not { } raw || raw.Trim().Length == 0)
         {
-            JsonNode? parsed = null;
-            try
-            {
-                parsed = JsonNode.Parse(raw);
-            }
-            catch (JsonException)
-            {
-            }
-
-            if (parsed is JsonObject obj)
-            {
-                errorCode = obj.Str("errorCode");
-                if (obj.Str("errorDescription") is { } description && description.Trim().Length > 0)
-                {
-                    message = description.Trim();
-                }
-                else if (!string.IsNullOrEmpty(errorCode))
-                {
-                    message = $"{message} ({errorCode})";
-                }
-            }
+            return (null, null);
         }
 
+        try
+        {
+            var parsed = JsonNode.Parse(raw);
+            return (NullIfEmpty(parsed.Str("errorCode")), NullIfEmpty(parsed.Str("errorDescription")?.Trim()));
+        }
+        catch (JsonException)
+        {
+            return (null, null);
+        }
+    }
+
+    private static PowerBiApiException RefreshFailure(JsonObject entry, string status)
+    {
+        var (errorCode, description) = RefreshError(entry);
+        var message = description
+            ?? $"Semantic model refresh {status.ToLowerInvariant()}" + (errorCode is null ? string.Empty : $" ({errorCode})");
         return new PowerBiApiException(message, errorCode: errorCode, requestId: entry.Str("requestId"), details: entry);
     }
 

@@ -65,4 +65,14 @@ public static class Palette
         "set (not enabled)" => Warn,
         _ => Dim,
     };
+
+    /// <summary>Style for a run / refresh status token (<c>status</c>, <c>history</c>); active and unknown ones stay primary.</summary>
+    public static Style? JobStatusStyle(string status) => status switch
+    {
+        "Completed" => Ok,
+        "Failed" or "TimedOut" => Error,
+        "Cancelled" or "Canceled" or "Deduped" or "Disabled" => Warn,
+        "never run" => Dim,
+        _ => (Style?)null,
+    };
 }

@@ -5,14 +5,17 @@ using FabricTools.Ui;
 
 namespace FabricTools.Clients;
 
-/// <summary>Accepted on-demand item job (Job Scheduler 202 response).</summary>
+/// <summary>
+/// Accepted on-demand item job (Job Scheduler 202 response), or a listed run to attach to (<paramref name="StartedAt"/> set).
+/// </summary>
 public sealed record ItemJobStart(
     string WorkspaceId,
     string ItemId,
     string JobType,
     string? JobInstanceId,
     string? Location,
-    int RetryAfter);
+    int RetryAfter,
+    DateTimeOffset? StartedAt = null);
 
 /// <summary>Fabric Core REST client with long-running-operation polling (mirrors <c>fabric_tools.client</c>).</summary>
 public sealed class FabricClient : IServiceClient
@@ -140,6 +143,10 @@ public sealed class FabricClient : IServiceClient
     public JsonObject GetItemJobInstance(string workspaceId, string itemId, string jobInstanceId) =>
         Request(HttpMethod.Get, $"/workspaces/{workspaceId}/items/{itemId}/jobs/instances/{jobInstanceId}") as JsonObject
         ?? throw new FabricApiException("Unexpected empty job instance response");
+
+    /// <summary>GET …/items/{id}/jobs/instances (all pages, any job type; the order is not documented).</summary>
+    public IReadOnlyList<JsonObject> ListItemJobInstances(string workspaceId, string itemId) =>
+        ListPaginated($"/workspaces/{workspaceId}/items/{itemId}/jobs/instances");
 
     /// <summary>
     /// Poll an item job until <c>Completed</c>. <c>Failed</c> / <c>Cancelled</c> / <c>Deduped</c> raise.

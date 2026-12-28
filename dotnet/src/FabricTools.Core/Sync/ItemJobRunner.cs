@@ -1,10 +1,8 @@
 using System.Text.Json.Nodes;
-using FabricTools.Auth;
 using FabricTools.Clients;
-using FabricTools.Compat;
 using FabricTools.Display;
-using FabricTools.Manifests;
 using FabricTools.Parsing;
+using FabricTools.Platform;
 using FabricTools.Ui;
 
 namespace FabricTools.Sync;
@@ -51,161 +49,96 @@ public sealed class ItemJobRequest
 
     public bool NoWait { get; init; }
 
+    /// <summary>Desktop notification once every job has ended.</summary>
+    public bool Notify { get; init; }
+
     public Func<string, string?>? GetEnv { get; init; }
 }
+
+/// <summary>
+/// One job to follow. <see cref="Begin"/> starts it, or for an <see cref="Attached"/> one (<c>watch</c>) only names the run; it
+/// gets the spinner-detail callback and returns the job id and the call that waits.
+/// </summary>
+internal sealed record JobStep(JobTarget Target, Func<Action<string>, (string? JobId, Action<CancellationToken> Wait)> Begin, bool Attached = false);
 
 /// <summary>
 /// Remote-only run / refresh (mirrors <c>run_item_job_command</c>). Targets resolve like delete; manifests are never rewritten.
 /// </summary>
 public static class ItemJobRunner
 {
-    private const string MissingTargets =
-        "Provide --target / -t with workspace:artifact or workspaceId:*, or --manifest / -m with itemId entries.";
-
-    private sealed record JobTarget(Target Target, string Name, string Workspace)
-    {
-        public string Where => $"{DisplayFormat.FormatItemRef(Name, Target.ItemId)} in {Workspace}";
-    }
-
     public static int RunItemJobCommand(
         ItemJobSpec spec,
         ItemJobRequest request,
         Func<FabricClient>? makeClient = null,
         Func<PowerBiClient>? makePowerBi = null,
+        IDesktopNotifier? notifier = null,
         CancellationToken cancel = default)
     {
+        if (request.Notify && request.NoWait)
+        {
+            Panels.Error("--notify needs to wait for the result; remove --no-wait / -w.");
+            return ExitCodes.User;
+        }
+
+        notifier = request.Notify ? notifier ?? DesktopNotifier.Default : null;
         try
         {
-            return Run(spec, request, makeClient ?? (() => new FabricClient()), makePowerBi ?? (() => new PowerBiClient()), cancel);
+            SyncCommon.EnforceReadonlyMutation($"{spec.Noun} {spec.Verb}", request.DryRun, request.GetEnv);
         }
         catch (SyncExitException exit)
         {
             return exit.Code;
         }
-        finally
-        {
-            ActivityStatus.Clear();
-        }
+
+        return ItemJobTargets.Run(
+            spec,
+            spec.Verb,
+            new ItemJobSelection(request.TargetValues, request.Manifest, request.NameFilter),
+            makeClient,
+            (client, targets) => Run(spec, request, client, targets, makePowerBi ?? (() => new PowerBiClient()), notifier, cancel));
     }
 
     private static int Run(
-        ItemJobSpec spec, ItemJobRequest req, Func<FabricClient> makeClient, Func<PowerBiClient> makePowerBi, CancellationToken cancel)
+        ItemJobSpec spec,
+        ItemJobRequest req,
+        FabricClient client,
+        List<JobTarget> targets,
+        Func<PowerBiClient> makePowerBi,
+        IDesktopNotifier? notifier,
+        CancellationToken cancel)
     {
-        SyncCommon.EnforceReadonlyMutation($"{spec.Noun} {spec.Verb}", req.DryRun, req.GetEnv);
-        if (req.TargetValues is not { Count: > 0 } && string.IsNullOrEmpty(req.Manifest))
+        if (req.DryRun)
         {
-            throw SyncCommon.ExitError(MissingTargets);
-        }
-
-        try
-        {
-            // Reject bad selectors and a stray --filter before signing in.
-            SyncCommon.CliNeedsWildcardExpand(null, req.TargetValues, CommandMode.Delete, req.NameFilter, spec.Kind);
-        }
-        catch (ParseException exc)
-        {
-            throw SyncCommon.ExitError(exc.Message);
-        }
-
-        using var client = SyncCommon.OpenClient(makeClient);
-        try
-        {
-            List<JobTarget> targets;
-            using (ActivityStatus.Busy(ActivityStatus.StatusDetail(spec.Noun, "resolving targets")))
+            foreach (var target in targets)
             {
-                targets = ResolveTargets(spec, req, client);
+                Echo.Line($"[dry-run] would {spec.Verb} {spec.Label} {target.Where}", Palette.Ok);
             }
 
-            if (req.DryRun)
-            {
-                foreach (var target in targets)
-                {
-                    Echo.Line($"[dry-run] would {spec.Verb} {spec.Label} {target.Where}", Palette.Ok);
-                }
-
-                return ExitCodes.Ok;
-            }
-
-            if (!req.Silent)
-            {
-                Prompts.ConfirmOrAbort(
-                    string.Join('\n', targets.Select(t => $"  - {spec.Label} {t.Where}")
-                        .Prepend($"About to {spec.Verb} {spec.Label}(s):")
-                        .Append("Are you sure?")),
-                    silent: false,
-                    getEnv: req.GetEnv);
-            }
-
-            return Execute(spec, client, makePowerBi, targets, req.NoWait, cancel) ? ExitCodes.Ok : ExitCodes.Api;
-        }
-        catch (SyncExitException)
-        {
-            throw;
-        }
-        catch (ConfirmationAbortedException exc)
-        {
-            throw SyncCommon.ExitUserAbort(exc);
-        }
-        catch (AuthException exc)
-        {
-            throw SyncCommon.FailAuth(exc);
-        }
-        catch (Exception exc)
-        {
-            throw SyncCommon.ExitError(exc.Message, ExitCodes.Api);
-        }
-    }
-
-    private static List<JobTarget> ResolveTargets(ItemJobSpec spec, ItemJobRequest req, FabricClient client)
-    {
-        ResolvedBundle bundle;
-        try
-        {
-            bundle = SyncCommon.ResolveSyncInputs(
-                CommandMode.Delete,
-                spec.Kind,
-                req.TargetValues,
-                null,
-                req.DryRun,
-                null,
-                req.Manifest,
-                nameFilter: req.NameFilter,
-                listItems: SyncCommon.ListItemsFnForKind(spec.Kind, client),
-                kindLabel: SyncCommon.KindExpandLabels[spec.Kind]);
-        }
-        catch (Exception exc) when (exc is ParseException or ManifestException)
-        {
-            throw SyncCommon.ExitError(exc.Message);
+            return ExitCodes.Ok;
         }
 
-        return !bundle.HasTargets || bundle.Items.Count == 0
-            ? throw SyncCommon.ExitError(MissingTargets)
-            : [.. bundle.Items.Select(item => ResolveTarget(spec, client, item.Target))];
-    }
-
-    private static JobTarget ResolveTarget(ItemJobSpec spec, FabricClient client, Target? target)
-    {
-        if (target?.ItemId is null)
+        if (!req.Silent)
         {
-            throw SyncCommon.ExitError($"{spec.Noun} {spec.Verb} requires concrete targets (workspaceId:itemId or workspaceId:*).");
+            Prompts.ConfirmOrAbort(
+                string.Join('\n', targets.Select(t => $"  - {spec.Label} {t.Where}")
+                    .Prepend($"About to {spec.Verb} {spec.Label}(s):")
+                    .Append("Are you sure?")),
+                silent: false,
+                getEnv: req.GetEnv);
         }
 
-        var item = client.GetItem(target.WorkspaceId, target.ItemId);
-        var expected = SyncCommon.KindExpandLabels[spec.Kind];
-        if (ItemNames.Truthy(item["type"]) is { } type && type != expected)
-        {
-            throw SyncCommon.ExitError($"Target {target.ItemId} type is {PyRepr.Str(type)}; expected {expected}.");
-        }
-
-        return new JobTarget(
-            target,
-            ItemNames.Truthy(item["displayName"]) ?? ItemNames.Truthy(item["name"]) ?? target.ItemId,
-            ItemNames.ResolveWorkspaceName(client, target.WorkspaceId));
+        return Execute(spec, client, makePowerBi, targets, req.NoWait, notifier, cancel) ? ExitCodes.Ok : ExitCodes.Api;
     }
 
     /// <summary>Start each job in order (and wait unless <paramref name="noWait"/>); false when any failed.</summary>
     private static bool Execute(
-        ItemJobSpec spec, FabricClient client, Func<PowerBiClient> makePowerBi, List<JobTarget> targets, bool noWait, CancellationToken cancel)
+        ItemJobSpec spec,
+        FabricClient client,
+        Func<PowerBiClient> makePowerBi,
+        List<JobTarget> targets,
+        bool noWait,
+        IDesktopNotifier? notifier,
+        CancellationToken cancel)
     {
         using var powerBi = spec.JobType is null ? SyncCommon.OpenClient(makePowerBi) : null;
         if (!noWait)
@@ -213,33 +146,54 @@ public static class ItemJobRunner
             Panels.Info($"Waiting for each {spec.Label} {spec.Verb} to finish. Skip waiting with --no-wait / -w.");
         }
 
+        return RunSteps(
+            spec,
+            [.. targets.Select(target => new JobStep(target, report => Start(spec, client, powerBi, target.Target, report)))],
+            noWait,
+            notifier,
+            cancel);
+    }
+
+    /// <summary>
+    /// Begin and (unless <paramref name="noWait"/>) wait for each step in order, then tell <paramref name="notifier"/>; false
+    /// when any failed.
+    /// </summary>
+    internal static bool RunSteps(ItemJobSpec spec, IReadOnlyList<JobStep> steps, bool noWait, IDesktopNotifier? notifier, CancellationToken cancel)
+    {
+        var results = new List<(JobTarget Target, JobOutcome Outcome)>();
+        var startedIds = new List<(JobTarget Target, string? JobId)>();
         using var interrupt = new InterruptScope(cancel);
         var ok = true;
-        for (var i = 0; i < targets.Count; i++)
+        for (var i = 0; i < steps.Count; i++)
         {
             if (interrupt.Token.IsCancellationRequested)
             {
                 throw SyncCommon.ExitWarn(Panels.AbortMessage);
             }
 
-            var target = targets[i];
-            var step = i + 1;
+            var step = steps[i];
+            var target = step.Target;
+            var number = i + 1;
             string Line(string action, string? detail = null)
             {
                 var text = ActivityStatus.StatusDetail(spec.Noun, action, target.Name, detail);
-                return targets.Count > 1 ? ActivityStatus.ProgressMessage(step, targets.Count, text) : text;
+                return steps.Count > 1 ? ActivityStatus.ProgressMessage(number, steps.Count, text) : text;
             }
 
             string? jobId = null;
+
+            // One item can have several watched runs, so tell them apart.
+            string RunSuffix() => step.Attached ? $" · job {jobId}" : string.Empty;
             var started = false;
             string? done = null;
             string? failure = null;
+            var outcome = JobOutcome.Completed;
             try
             {
-                using (ActivityStatus.Busy(Line($"starting {spec.Verb}")))
+                using (ActivityStatus.Busy(Line(step.Attached ? spec.Progressive : $"starting {spec.Verb}")))
                 {
                     // Not cancelled mid-request: the service may already have accepted it, and the id would be lost.
-                    (jobId, var wait) = Start(spec, client, powerBi, target.Target, detail => ActivityStatus.Update(Line(spec.Progressive, detail)));
+                    (jobId, var wait) = step.Begin(detail => ActivityStatus.Update(Line(spec.Progressive, detail)));
                     started = true;
                     if (!noWait)
                     {
@@ -250,7 +204,7 @@ public static class ItemJobRunner
 
                 done = noWait
                     ? $"{spec.Verb} started {target.Where} · job {jobId ?? "(unknown)"}"
-                    : $"{spec.Verb} completed {target.Where}";
+                    : $"{spec.Verb} completed {target.Where}{RunSuffix()}";
             }
             catch (OperationCanceledException) when (started && interrupt.Token.IsCancellationRequested)
             {
@@ -260,7 +214,8 @@ public static class ItemJobRunner
             }
             catch (Exception exc) when (exc is ApiException || (!started && NeverSent(exc)))
             {
-                failure = $"{spec.Verb} failed {target.Where}: {exc.Message}";
+                failure = $"{spec.Verb} failed {target.Where}{RunSuffix()}: {exc.Message}";
+                outcome = JobOutcome.Failed;
             }
             catch (Exception exc) when (exc is HttpRequestException or IOException or OperationCanceledException)
             {
@@ -268,8 +223,17 @@ public static class ItemJobRunner
                 var reason = exc is OperationCanceledException ? "The request timed out." : exc.Message;
                 failure = $"{spec.Verb} status unknown {target.Where}: {reason} It may be running in the service"
                     + (started ? $" · job {jobId ?? "(unknown)"}" : ".");
+                outcome = JobOutcome.Unknown;
+            }
+            catch (Exception exc) when (notifier is not null && exc is not SyncExitException)
+            {
+                // Such as an expired sign-in: this ends the command, and whoever asked to be told is likely away.
+                ActivityStatus.Clear();
+                ItemJobNotice.Send(notifier, spec, [.. results, (target, JobOutcome.Unknown)], interrupt.Token);
+                throw;
             }
 
+            results.Add((target, outcome));
             if (failure is not null)
             {
                 Panels.Error(failure);
@@ -278,10 +242,35 @@ public static class ItemJobRunner
             else
             {
                 Echo.Line(done!, Palette.Ok);
+                startedIds.Add((target, jobId));
             }
         }
 
+        if (noWait)
+        {
+            PrintWatchHint(spec, startedIds);
+        }
+
+        if (notifier is not null)
+        {
+            ItemJobNotice.Send(notifier, spec, results, interrupt.Token);
+        }
+
         return ok;
+    }
+
+    /// <summary>How to follow jobs left running; on stderr and unwrapped, so the command can be copied.</summary>
+    private static void PrintWatchHint(ItemJobSpec spec, List<(JobTarget Target, string? JobId)> started)
+    {
+        if (started is [var (target, jobId)] && jobId is not null && DisplayFormat.IsGuid(jobId))
+        {
+            Echo.Line(
+                $"Follow it with: fabric-tools {spec.Noun} watch -t {target.Target.WorkspaceId}:{target.Target.ItemId} -j {jobId}", Palette.Dim, err: true);
+        }
+        else if (started.Count > 1)
+        {
+            Echo.Line($"Follow them with fabric-tools {spec.Noun} watch and the same targets.", Palette.Dim, err: true);
+        }
     }
 
     /// <summary>The connection was never made, so the service cannot have accepted the job.</summary>
@@ -305,7 +294,7 @@ public static class ItemJobRunner
     }
 
     /// <summary>Wrap <see cref="ItemJobSpec.Progress"/> so a failed progress lookup never fails the wait.</summary>
-    private static Action<JsonObject>? ProgressHook(
+    internal static Action<JsonObject>? ProgressHook(
         ItemJobSpec spec, FabricClient client, Target target, ItemJobStart job, Action<string> report)
     {
         if (spec.Progress is null)
