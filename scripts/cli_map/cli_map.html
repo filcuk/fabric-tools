@@ -111,6 +111,12 @@
   .gaps { border: 1px solid #6b5826; background: rgba(229, 185, 78, .06); border-radius: 6px; padding: 6px 10px; margin-top: 8px; font-size: 13px; }
   .gaps code { color: var(--warn); }
   .matrix td.iss { outline: 1px solid var(--warn); outline-offset: -2px; }
+  /* intended shared letters: informational, blue instead of amber */
+  .why.int { color: var(--accent); }
+  tr.intended td { background: rgba(95, 179, 249, .06); }
+  .matrix td.int { outline: 1px solid var(--accent); outline-offset: -2px; }
+  .hopt.int { background: rgba(95, 179, 249, .12); }
+  label.toggle.off { opacity: .4; }
   .matrix td.gap { color: var(--warn); }
 
   /* start */
@@ -164,6 +170,7 @@
   .hopt .s { color: var(--accent); display: inline-block; min-width: 2.2em; }
   .hopt .l { color: var(--text); } .hopt.req .l { color: var(--err); }
   .hopt.iss { background: rgba(229, 185, 78, .12); } .hopt.iss .l { color: var(--warn); }
+  .hopt.int.iss { background: rgba(229, 185, 78, .12); }
   .hopt.gap { color: var(--warn); font-style: italic; }
 </style>
 </head>
@@ -179,6 +186,7 @@
     <button data-view="flags">Short letters</button>
   </nav>
   <label class="toggle" title="Highlight short-letter clashes, missing shorts and options most same-verb commands have; filters the tree and matrix to affected commands"><input type="checkbox" id="showIssues"> <span style="color:var(--warn)">inconsistencies</span></label>
+  <label class="toggle off" id="intendedToggle" title="With inconsistencies on, also list commands whose only finding is an intended shared letter (blue)"><input type="checkbox" id="showIntended" disabled> <span style="color:var(--accent)">intended</span></label>
   <label class="toggle"><input type="checkbox" id="useShort" checked> short flags</label>
   <label class="toggle"><input type="checkbox" id="showHidden"> hidden</label>
 </header>
@@ -223,6 +231,7 @@ const state = { path: [], values: {}, args: {} };
 const useShort = () => document.getElementById("useShort").checked;
 const showHidden = () => document.getElementById("showHidden").checked;
 const showIssues = () => document.getElementById("showIssues").checked;
+const showIntended = () => showIssues() && document.getElementById("showIntended").checked;
 
 // ---------- inconsistencies ----------
 // Groups whose commands are deliberately shaped differently from the per-kind verbs (left out of the peer check).
@@ -252,6 +261,8 @@ function buildIssues() {
     const allowed = ALLOWED_SHARED[s];
     if (names.length > 1 && allowed && names.every(l => allowed.longs.includes(l))) {
       global.push({ type: "allowed", html: `<span class="k">${esc(s)}</span> means ${names.map(l => `<code>${esc(l)}</code>`).join(", ")} <span style="color:var(--dim)">— ${esc(allowed.why)}</span>` });
+      for (const [l, cmds] of Object.entries(longs)) for (const c of cmds)
+        add(c, l, "intended", `${s} is shared on purpose (${allowed.why}); also ${names.filter(x => x !== l).join(", ")}`);
     } else if (names.length > 1) {
       global.push({ type: "clash", html: `<span class="k">${esc(s)}</span> means ${names.map(l => `<code>${esc(l)}</code>`).join(", ")}` });
       for (const [l, cmds] of Object.entries(longs)) for (const c of cmds)
@@ -288,7 +299,13 @@ function buildIssues() {
   }
   return { per, global, byShort, byLong };
 }
-const issuesOf = cmd => computeIssues().per[cmd] || [];
+// "intended" entries are informational: never counted in badges, and only filter commands in with showIntended().
+const allIssuesOf = cmd => computeIssues().per[cmd] || [];
+const issuesOf = cmd => allIssuesOf(cmd).filter(i => i.type !== "intended");
+const intendedOf = (cmd, long) => allIssuesOf(cmd).filter(i => i.type === "intended" && (long === undefined || i.long === long));
+const affected = cmd => issuesOf(cmd).length > 0 || (showIntended() && intendedOf(cmd).length > 0);
+const subtreeAffected = (n, p) => !n.subcommands.length ? affected(p.join(" "))
+  : n.subcommands.filter(c => showHidden() || !c.hidden).some(c => subtreeAffected(c, [...p, c.name]));
 const optIssues = (cmd, long) => issuesOf(cmd).filter(i => i.long === long && i.type !== "peer");
 const gapsOf = cmd => issuesOf(cmd).filter(i => i.type === "peer");
 const subtreeIssues = (n, p) => !n.subcommands.length ? issuesOf(p.join(" ")).length
@@ -447,7 +464,7 @@ function renderTree() {
   const matchText = (n, p) => !q || p.join(" ").toLowerCase().includes(q) || n.description.toLowerCase().includes(q)
     || n.options.some(o => o.long.includes(q) || o.short === q);
   const iss = showIssues();
-  const match = (n, p) => (!iss || (!n.subcommands.length && issuesOf(p.join(" ")).length)) && matchText(n, p);
+  const match = (n, p) => (!iss || (!n.subcommands.length && affected(p.join(" ")))) && matchText(n, p);
   const anyMatch = (n, p) => match(n, p) || n.subcommands.some(c => anyMatch(c, [...p, c.name]));
   function rec(n, p) {
     for (const c of n.subcommands) {
@@ -523,11 +540,11 @@ function renderDetail() {
   if (opts.length) {
     html += `<h3>Options</h3><table><tr><th></th><th>Flag</th><th style="width:28%">Value</th><th>Description</th></tr>${opts.map(o => {
       const on = state.values[o.long] !== undefined;
-      const why = iss ? optIssues(cmd, o.long) : [];
-      return `<tr class="${why.length ? "issue" : ""}"><td><input type="checkbox" data-opt="${esc(o.long)}" ${on ? "checked" : ""}></td>
+      const why = iss ? optIssues(cmd, o.long) : [], info = iss ? intendedOf(cmd, o.long) : [];
+      return `<tr class="${why.length ? "issue" : info.length ? "intended" : ""}"><td><input type="checkbox" data-opt="${esc(o.long)}" ${on ? "checked" : ""}></td>
         <td class="flag"><span class="s">${esc(o.short || "  ")}</span> <span class="l">${esc(o.long)}</span>
           ${o.required ? '<span class="pill req">required</span>' : ""}${o.kind === "multi" ? '<span class="pill multi">repeatable</span>' : ""}${o.hidden ? '<span class="pill hid">hidden</span>' : ""}
-          ${why.map(w => `<div class="why">⚠ ${esc(w.msg)}</div>`).join("")}</td>
+          ${why.map(w => `<div class="why">⚠ ${esc(w.msg)}</div>`).join("")}${info.map(w => `<div class="why int">ⓘ ${esc(w.msg)}</div>`).join("")}</td>
         <td>${o.kind === "flag" ? '<span class="pill">switch</span>' : `<input class="val" data-val="${esc(o.long)}" value="${esc(typeof state.values[o.long] === "string" ? state.values[o.long] : "")}" placeholder="${esc(SAMPLE[o.long] || "value")}">`}</td>
         <td>${fmtDesc(o.description)}${o.shownDefault ? ` <span class="pill">default: ${esc(o.shownDefault)}</span>` : ""}</td></tr>`;
     }).join("")}</table>`;
@@ -586,18 +603,19 @@ function renderMatrix() {
   const shortsOf = l => new Set(ls.flatMap(({ n }) => n.options.filter(o => o.long === l).map(o => o.short || "")));
   const iss = showIssues();
   let h = `<div class="legend">Rows: every runnable command. Cell shows the short alias used there; <b class="tok-arg">—</b> = option exists without a short alias where others have one; <span style="color:var(--err)">R</span> = required. Columns sorted by how often the flag appears. Click a command to open it.
-    ${iss ? `<br><span style="color:var(--warn)">Inconsistencies on:</span> only affected commands; outlined cells have an issue (hover for why); <span style="color:var(--warn)">?</span> = most same-verb commands have this option.` : ""}</div>`;
+    ${iss ? `<br><span style="color:var(--warn)">Inconsistencies on:</span> only affected commands; outlined cells have an issue (hover for why), <span style="color:var(--accent)">blue</span> = intended shared letter; <span style="color:var(--warn)">?</span> = most same-verb commands have this option.` : ""}</div>`;
   h += `<table class="matrix"><thead><tr><th class="head" rowspan="2">command</th>${cols.map(c => `<th class="rot"><div><span>${esc(c)}</span></div></th>`).join("")}</tr>
     <tr class="cnt">${cols.map(c => `<th title="used by ${count[c]} commands">${count[c]}</th>`).join("")}</tr></thead><tbody>`;
   for (const { n, p } of ls) {
     const cmd = p.join(" ");
-    if (iss && !issuesOf(cmd).length) continue;
+    if (iss && !affected(cmd)) continue;
     h += `<tr><td class="cmd" data-p="${esc(cmd)}">${esc(cmd)}</td>${cols.map(c => {
       const o = n.options.find(o => o.long === c);
       const why = iss ? issuesOf(cmd).filter(i => i.long === c) : [];
       if (!o || (o.hidden && !showHidden())) return why.length ? `<td class="gap iss" title="${esc(why.map(w => w.msg).join("\n"))}">?</td>` : "<td></td>";
       const inconsistent = !o.short && [...shortsOf(c)].some(s => s);
-      return `<td class="${o.required ? "r" : inconsistent ? "nos" : "y"} ${why.length ? "iss" : ""}" title="${esc([cmd + " " + c, ...why.map(w => w.msg)].join("\n"))}">${o.short ? esc(o.short) : inconsistent ? "—" : "·"}${o.required ? "R" : ""}</td>`;
+      const info = iss ? intendedOf(cmd, c) : [];
+      return `<td class="${o.required ? "r" : inconsistent ? "nos" : "y"} ${why.length ? "iss" : info.length ? "int" : ""}" title="${esc([cmd + " " + c, ...why.map(w => "⚠ " + w.msg), ...info.map(w => "ⓘ " + w.msg)].join("\n"))}">${o.short ? esc(o.short) : inconsistent ? "—" : "·"}${o.required ? "R" : ""}</td>`;
     }).join("")}</tr>`;
   }
   document.getElementById("matrix").innerHTML = h + "</tbody></table>";
@@ -674,8 +692,8 @@ function renderHier() {
     if (isOpen && !leaf) h += `<ul>${kids(n).map(c => node(c, [...p, c.name])).join("")}</ul>`;
     if (isOpen && leaf) {
       const opts = visibleOpts(n).map(o => {
-        const why = iss ? optIssues(cmd, o.long) : [];
-        return `<li><span class="hopt ${o.required ? "req" : ""} ${why.length ? "iss" : ""}" title="${esc([o.description, ...why.map(w => "⚠ " + w.msg)].join("\n"))}">
+        const why = iss ? optIssues(cmd, o.long) : [], info = iss ? intendedOf(cmd, o.long) : [];
+        return `<li><span class="hopt ${o.required ? "req" : ""} ${why.length ? "iss" : ""} ${info.length ? "int" : ""}" title="${esc([o.description, ...why.map(w => "⚠ " + w.msg), ...info.map(w => "ⓘ " + w.msg)].join("\n"))}">
           <span class="s">${esc(o.short || "")}</span><span class="l">${esc(o.long)}</span>${o.kind === "multi" ? " …" : o.kind === "single" ? " ‹v›" : ""}</span></li>`;
       });
       const args = n.arguments.map(a => `<li><span class="hopt"><span class="s"></span><span class="tok-arg">&lt;${esc(a.name)}&gt;</span></span></li>`);
@@ -736,9 +754,9 @@ function hierExpand(mode) {
     if (!p.length) return;
     const k = p.join(" ");
     if (n.subcommands.length) hOpen.add(k);
-    else if (mode === "all" || (mode === "issues" && issuesOf(k).length)) hOpen.add("opt:" + k);
+    else if (mode === "all" || (mode === "issues" && affected(k))) hOpen.add("opt:" + k);
   });
-  if (mode === "issues") for (const k of [...hOpen]) if (k && !k.startsWith("opt:") && !subtreeIssues(nodeAt(k.split(" ")), k.split(" "))) hOpen.delete(k);
+  if (mode === "issues") for (const k of [...hOpen]) if (k && !k.startsWith("opt:") && !subtreeAffected(nodeAt(k.split(" ")), k.split(" "))) hOpen.delete(k);
 }
 document.getElementById("view-hier").addEventListener("click", e => {
   const t = e.target;
@@ -830,17 +848,24 @@ function showView(v) {
   if (v === "start") { renderStart(); history.replaceState(null, "", location.pathname + location.search); }
 }
 document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
-for (const id of ["useShort", "showHidden", "showIssues"]) document.getElementById(id).addEventListener("change", () => {
+const syncIntendedToggle = () => {
+  document.getElementById("showIntended").disabled = !showIssues();
+  document.getElementById("intendedToggle").classList.toggle("off", !showIssues());
+};
+for (const id of ["useShort", "showHidden", "showIssues", "showIntended"]) document.getElementById(id).addEventListener("change", () => {
+  syncIntendedToggle();
   renderTree(); renderDetail();
   const v = document.querySelector("nav.tabs button.on").dataset.view; if (v !== "explore") showView(v);
 });
 document.getElementById("meta").textContent = `${CLI.version} · app ${CLI.appVersion} · generated ${CLI.generated}`;
 // #notebook/deploy opens a command; @explore / @hier / @matrix / @flags picks a view (no hash = Start);
-// !issues turns the highlight on.
+// !issues turns the highlight on; !intended also lists intended shared letters.
 const fromHash = () => {
   const raw = decodeURIComponent(location.hash.slice(1));
   if (raw.includes("!issues")) document.getElementById("showIssues").checked = true;
-  const [p, v] = raw.replace("!issues", "").split("@");
+  if (raw.includes("!intended")) document.getElementById("showIntended").checked = true;
+  syncIntendedToggle();
+  const [p, v] = raw.replace("!issues", "").replace("!intended", "").split("@");
   if (v === "hier") hierExpand("groups");
   select(p ? p.split("/").filter(Boolean) : []);
   if (v) showView(v); else if (!p) showView("start");
