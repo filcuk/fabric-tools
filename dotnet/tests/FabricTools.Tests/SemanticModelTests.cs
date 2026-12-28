@@ -294,17 +294,17 @@ public class SemanticModelTests
     }
 
     [Fact]
-    public void IndependentOnlyOnDeployAndPbixRejected()
+    public void ExcludeReportOnlyOnDeployAndPbixRejected()
     {
         using var tmp = new TempDir();
         var fake = new Fake();
         using var scope = new ConsoleScope();
         var code = SemanticModelSync.RunSemanticModelCommand(
             new SyncRequest { Mode = CommandMode.Delete, TargetValues = [$"{WS}:{Sm}"], Silent = true, GetEnv = _ => null },
-            independent: true,
+            excludeReport: true,
             makeClient: () => fake.Client);
         Assert.Equal(ExitCodes.User, code);
-        Assert.Contains("--independent / -i is only valid on semantic-model deploy", Ui.Echo.StripAnsi(scope.Err.Output), StringComparison.Ordinal);
+        Assert.Contains("--exclude-report / -e is only valid on semantic-model deploy", Ui.Echo.StripAnsi(scope.Err.Output), StringComparison.Ordinal);
 
         var pbix = tmp.Write("Sales.pbix", "x");
         code = SemanticModelSync.RunSemanticModelCommand(

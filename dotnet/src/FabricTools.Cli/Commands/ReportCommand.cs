@@ -36,10 +36,10 @@ internal static class ReportCommand
         var filter = Filter();
         var silent = Silent();
         var dryRun = DryRun(DryRunDownloadHelp);
-        var independent = Independent();
+        var excludeModel = ExcludeModel();
         var command = new Command("download", "Download report(s) from Fabric (joined model by default when packable).")
         {
-            origin, target, manifest, filter, silent, dryRun, independent,
+            origin, target, manifest, filter, silent, dryRun, excludeModel,
         };
         command.SetAction(parse => Run(
             new SyncRequest
@@ -53,7 +53,7 @@ internal static class ReportCommand
                 NameFilter = parse.GetValue(filter),
                 Manifest = parse.GetValue(manifest),
             },
-            parse.GetValue(independent)));
+            parse.GetValue(excludeModel)));
         return command;
     }
 
@@ -66,10 +66,10 @@ internal static class ReportCommand
         var filter = Filter();
         var silent = Silent();
         var dryRun = DryRun(DryRunDeployHelp);
-        var independent = Independent();
+        var excludeModel = ExcludeModel();
         var command = new Command("deploy", "Deploy report(s) (create or overwrite; joined model by default).")
         {
-            target, origin, name, manifest, filter, silent, dryRun, independent,
+            target, origin, name, manifest, filter, silent, dryRun, excludeModel,
         };
         command.SetAction(parse => Run(
             new SyncRequest
@@ -84,7 +84,7 @@ internal static class ReportCommand
                 Names = Values(parse, name),
                 Manifest = parse.GetValue(manifest),
             },
-            parse.GetValue(independent)));
+            parse.GetValue(excludeModel)));
         return command;
     }
 
@@ -95,10 +95,10 @@ internal static class ReportCommand
         var manifest = Manifest();
         var filter = Filter();
         var dryRun = DryRun(DryRunCompareHelp);
-        var independent = Independent();
+        var excludeModel = ExcludeModel();
         var command = new Command("compare", "Compare local/remote report folders to remote targets (not .pbix).")
         {
-            target, origin, manifest, filter, dryRun, independent,
+            target, origin, manifest, filter, dryRun, excludeModel,
         };
         command.SetAction(parse => Run(
             new SyncRequest
@@ -112,7 +112,7 @@ internal static class ReportCommand
                 NameFilter = parse.GetValue(filter),
                 Manifest = parse.GetValue(manifest),
             },
-            parse.GetValue(independent)));
+            parse.GetValue(excludeModel)));
         return command;
     }
 
@@ -140,9 +140,9 @@ internal static class ReportCommand
         return command;
     }
 
-    private static Option<bool> Independent() =>
-        Flag("--independent", "-i", OptionHelp("Report-only: do not join/download/deploy a packable semantic model."));
+    private static Option<bool> ExcludeModel() =>
+        Flag("--exclude-model", "-e", OptionHelp("Report-only: do not join/download/deploy a packable semantic model."));
 
-    private static int Run(SyncRequest request, bool independent = false) =>
-        ReportSync.RunReportCommand(request, independent, MakeClient, MakePowerBi);
+    private static int Run(SyncRequest request, bool excludeModel = false) =>
+        ReportSync.RunReportCommand(request, excludeModel, MakeClient, MakePowerBi);
 }

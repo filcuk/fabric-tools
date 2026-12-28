@@ -55,7 +55,7 @@ public static class ReportConfirm
         IReadOnlyList<WorkItem> items,
         bool silent,
         IReadOnlyList<string>? displayNames = null,
-        bool independent = false,
+        bool excludeModel = false,
         IReadOnlyList<string?>? joinModelPaths = null,
         Func<string, string?>? getEnv = null)
     {
@@ -89,11 +89,11 @@ public static class ReportConfirm
                         : "?";
                     lines.Add($"  - report '{name}' in {workspace} from {source}");
                     var isPbix = item.File is not null && ReportDefinition.IsPbix(item.File);
-                    if (!independent && item.File is not null && !isPbix && ModelPathAt(index) is { } modelPath)
+                    if (!excludeModel && item.File is not null && !isPbix && ModelPathAt(index) is { } modelPath)
                     {
                         lines.Add($"    + joined semantic model '{PyPath.Name(modelPath)}' ({DisplayFormat.FormatLocalPath(modelPath)})");
                     }
-                    else if (!independent && isPbix)
+                    else if (!excludeModel && isPbix)
                     {
                         lines.Add("    + embedded semantic model from .pbix");
                     }
@@ -122,7 +122,7 @@ public static class ReportConfirm
                     var modelPath = ModelPathAt(index);
                     var isPbix = item.File is not null && ReportDefinition.IsPbix(item.File);
                     var datasetId = ReportDatasetId(makePowerBi, target.WorkspaceId, reportId);
-                    if (independent || (modelPath is null && !isPbix && datasetId is null))
+                    if (excludeModel || (modelPath is null && !isPbix && datasetId is null))
                     {
                         continue;
                     }

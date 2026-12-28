@@ -242,7 +242,7 @@ public sealed class Wizard(
 
         if (_tool == ManifestKinds.Report && !IsDelete)
         {
-            _options = _options with { Independent = Confirm("Independent (report only — do not join semantic model)?") };
+            _options = _options with { ExcludeModel = Confirm("Exclude semantic model (report only)?") };
         }
 
         if (_tool == ManifestKinds.Pipeline && !IsDelete)
@@ -284,7 +284,7 @@ public sealed class Wizard(
             ("role", _roleName),
             ("member", _memberName),
             ("ignore-outputs", _options.IgnoreOutputs ? "yes" : null),
-            ("independent", _tool == ManifestKinds.Report && !IsDelete ? YesNo(_options.Independent) : null),
+            ("exclude-model", _tool == ManifestKinds.Report && !IsDelete ? YesNo(_options.ExcludeModel) : null),
             ("include-schedules", _tool == ManifestKinds.Pipeline && !IsDelete ? YesNo(_options.IncludeSchedules) : null),
             ("publish", _tool == ManifestKinds.Dataflow && IsDeploy ? YesNo(_options.Publish) : null),
             ("remap", _remaps is null ? null : string.Join(", ", _remaps)),

@@ -252,7 +252,8 @@ const PEER_SHARE = 0.6; // an option most same-verb commands have (≥ 60%) is a
 // Short letters deliberately shared by several long options (see FLAGS.md → Intended shared letters).
 // Listed under Short letters, not reported as clashes; a long option outside the list still is.
 const ALLOWED_SHARED = {
-  "-i": { why: "include / exclude (scope) modifiers", longs: ["--include-schedules", "--include-outputs", "--independent", "--interactive"] },
+  "-i": { why: "include (scope) modifiers", longs: ["--include-schedules", "--include-outputs", "--interactive"] },
+  "-e": { why: "exclude the paired model / report", longs: ["--exclude-model", "--exclude-report"] },
 };
 
 /** Per-command issues ({cmd: [{long, type, msg}]}), the global list and the letter / long indexes. */
@@ -371,8 +372,8 @@ function examplesFor(path, node) {
   if (has("--publish")) kindFlags.push(["Deploy and Apply Changes", [["--origin", local], ["--target", "<ws>:<item>"], ["--publish"]]]);
   if (has("--include-schedules")) kindFlags.push([`${cap(verb)} including .schedules`, verb === "download"
     ? [["--origin", "<ws>:<item>"], ["--include-schedules"]] : [["--origin", local], ["--target", "<ws>:<item>"], ["--include-schedules"]]]);
-  if (has("--independent") && kind !== "pack") kindFlags.push([`${cap(verb)} report only (no joined model)`, verb === "download"
-    ? [["--origin", "<ws>:<item>"], ["--independent"]] : [["--origin", local], ["--target", "<ws>:<item>"], ["--independent"]]]);
+  if (has("--exclude-model") && kind !== "pack") kindFlags.push([`${cap(verb)} report only (no joined model)`, verb === "download"
+    ? [["--origin", "<ws>:<item>"], ["--exclude-model"]] : [["--origin", local], ["--target", "<ws>:<item>"], ["--exclude-model"]]]);
   if (has("--include-outputs")) kindFlags.push(["Compare including cell outputs", [["--origin", local], ["--target", "<ws>:<item>"], ["--include-outputs"]]]);
 
   const sync = {
@@ -428,7 +429,7 @@ function examplesFor(path, node) {
     "pack deploy": [
       ["Deploy every entry in kind order", [["--manifest", "release"]]],
       ["No prompts, publish dataflows, include schedules", [["--manifest", "release"], ["--silent"], ["--publish"], ["--include-schedules"]]],
-      ["Report-only (no model join)", [["--manifest", "release"], ["--independent"]]],
+      ["Report-only (no model join)", [["--manifest", "release"], ["--exclude-model"]]],
       ["Dry run", [["--manifest", "release"], ["--dry-run"]]],
     ],
     "pack compare": [["Compare every entry", [["--manifest", "release"]]]],

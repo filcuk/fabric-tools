@@ -31,10 +31,16 @@ What `--origin` / `--target` / `--filter` mean in each mode is in the
 
 ### `-i` (include / exclude family)
 
-`-i` is shared by `--include-schedules`, `--include-outputs`, `--independent`
-(join opt-out) and the root `--interactive`, on different commands. That is
-intentional: they are include/exclude (scope) modifiers. New `-i` usages should
-stay in this pattern. The inspect type filter is **`--artifact` / `-a`**, not `-i`.
+`-i` is shared by `--include-schedules`, `--include-outputs` and the root
+`--interactive`, on different commands. That is intentional: the `include-*` flags
+add optional parts to the sync scope. New `-i` usages should stay in this pattern.
+The inspect type filter is **`--artifact` / `-a`**, not `-i`.
+
+### `-e` (exclude family)
+
+`-e` is shared by `--exclude-model` (`report`, `pack`: skip the joined semantic
+model) and `--exclude-report` (`semantic-model deploy`: skip the packaged report).
+Both drop the paired item from the sync scope.
 
 ## Deliberately without a short, or unusual
 
@@ -54,3 +60,4 @@ A `/` after the dashes turns an option off without deleting it: `-/t <value>`, `
 |--------|--------|
 | `--file` / `-f` (as path) | Paths are `--origin` or `--target` by mode; `-f` is `--filter` only |
 | `--item` / `-i` (inspect) | Replaced by `--artifact` / `-a` |
+| `--independent` / `-i` | Replaced by `--exclude-model` / `-e` (report, pack) and `--exclude-report` / `-e` (semantic-model) |

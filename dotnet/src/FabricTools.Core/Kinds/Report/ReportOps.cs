@@ -43,12 +43,12 @@ public static class ReportOps
         FabricClient client,
         string workspaceId,
         string reportId,
-        bool independent,
+        bool excludeModel,
         PowerBiClient? powerBi,
         Func<PowerBiClient> makePowerBi,
         Dictionary<string, JsonObject> cache)
     {
-        if (independent)
+        if (excludeModel)
         {
             return null;
         }
@@ -125,11 +125,11 @@ public static class ReportOps
         }
     }
 
-    /// <summary>Download one report (folder or <c>.pbix</c>); joins the bound model when packable unless <paramref name="independent"/>.</summary>
+    /// <summary>Download one report (folder or <c>.pbix</c>); joins the bound model when packable unless <paramref name="excludeModel"/>.</summary>
     public static OpResult Download(
         FabricClient client,
         WorkItem item,
-        bool independent = false,
+        bool excludeModel = false,
         bool silent = false,
         PowerBiClient? powerBi = null,
         Func<PowerBiClient>? makePowerBi = null,
@@ -156,7 +156,7 @@ public static class ReportOps
         {
             var pbixLabel = ItemNames.StatusItemLabel(client, target);
             progress?.Advance(ActivityStatus.StatusDetail("report", "downloading", pbixLabel));
-            return DownloadPbix(item, independent, powerBi, makePowerBi, pbixLabel);
+            return DownloadPbix(item, excludeModel, powerBi, makePowerBi, pbixLabel);
         }
 
         var reportLabel = ItemNames.StatusItemLabel(client, target);
@@ -165,7 +165,7 @@ public static class ReportOps
         var plannedModelStep = false;
 
         // Check the bind while the spinner still says `checking`; only then show the download status.
-        if (!independent)
+        if (!excludeModel)
         {
             if (progress is not null)
             {
@@ -206,7 +206,7 @@ public static class ReportOps
         }
 
         var messages = new List<string> { $"downloaded report {reference} -> {DisplayFormat.FormatLocalPath(written)}" };
-        if (!independent)
+        if (!excludeModel)
         {
             // The definition is authoritative once fetched (byPath → no model download).
             var resolved = ResolveBoundModelId(target.WorkspaceId, reportId, definition, powerBi, makePowerBi);
@@ -294,7 +294,7 @@ public static class ReportOps
         FabricClient client,
         WorkItem item,
         string? displayName = null,
-        bool independent = false,
+        bool excludeModel = false,
         string? semanticModelId = null,
         Dictionary<string, JsonObject>? originCache = null,
         PowerBiClient? powerBi = null,
@@ -322,7 +322,7 @@ public static class ReportOps
         if (item.File is not null && ReportDefinition.IsPbix(item.File))
         {
             progress?.Advance(ActivityStatus.StatusDetail("report", action, ItemNames.StatusItemLabel(client, target, displayName)));
-            return DeployPbix(item, displayName, independent, powerBi, makePowerBi);
+            return DeployPbix(item, displayName, excludeModel, powerBi, makePowerBi);
         }
 
         if (item.File is not null)
@@ -338,23 +338,23 @@ public static class ReportOps
                 return new OpResult(false, $"deploy source failed: {exc.Message}", target.WorkspaceId, target.ItemId);
             }
 
-            if (independent && join.ModelPath is not null)
+            if (excludeModel && join.ModelPath is not null)
             {
                 progress?.SkipPlanned();
                 return new OpResult(
                     false,
-                    "report deploy --independent cannot join a packable sibling semantic model; omit --independent to deploy both, or remove the local model / use byConnection-only binding",
+                    "report deploy --exclude-model cannot join a packable sibling semantic model; omit --exclude-model to deploy both, or remove the local model / use byConnection-only binding",
                     target.WorkspaceId,
                     target.ItemId);
             }
 
-            if (!independent && join.Reference.Kind == DatasetReference.ByPathKind && join.ModelPath is null)
+            if (!excludeModel && join.Reference.Kind == DatasetReference.ByPathKind && join.ModelPath is null)
             {
                 progress?.SkipPlanned();
                 return new OpResult(false, "report byPath does not resolve to a packable semantic model", target.WorkspaceId, target.ItemId);
             }
 
-            if (!independent && join.ModelPath is not null)
+            if (!excludeModel && join.ModelPath is not null)
             {
                 return DeployJoinedFolder(client, item, join.ModelPath, displayName, semanticModelId, makePowerBi, progress);
             }
@@ -378,7 +378,7 @@ public static class ReportOps
     public static List<OpResult> RunDownloadBatch(
         FabricClient client,
         IReadOnlyList<WorkItem> items,
-        bool independent = false,
+        bool excludeModel = false,
         bool silent = false,
         PowerBiClient? powerBi = null,
         Func<PowerBiClient>? makePowerBi = null)
@@ -386,12 +386,12 @@ public static class ReportOps
         makePowerBi ??= DefaultPowerBi;
         var cache = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
         var progress = new BatchProgress(items.Count(i => i.Target?.ItemId is not null && i.File is not null));
-        var owned = powerBi is null && !independent ? makePowerBi() : null;
+        var owned = powerBi is null && !excludeModel ? makePowerBi() : null;
         try
         {
             owned?.EnsureAuthenticated();
             var pbi = powerBi ?? owned;
-            return [.. items.Select(item => Download(client, item, independent, silent, pbi, makePowerBi, progress, cache))];
+            return [.. items.Select(item => Download(client, item, excludeModel, silent, pbi, makePowerBi, progress, cache))];
         }
         finally
         {
@@ -404,7 +404,7 @@ public static class ReportOps
         FabricClient client,
         IReadOnlyList<WorkItem> items,
         IReadOnlyList<string>? displayNames = null,
-        bool independent = false,
+        bool excludeModel = false,
         IReadOnlyList<string?>? semanticModelIds = null,
         PowerBiClient? powerBi = null,
         Func<PowerBiClient>? makePowerBi = null)
@@ -417,7 +417,7 @@ public static class ReportOps
                 continue;
             }
 
-            total += PlansDeployModelStep(item, independent) ? 2 : 1;
+            total += PlansDeployModelStep(item, excludeModel) ? 2 : 1;
         }
 
         var progress = new BatchProgress(total);
@@ -427,7 +427,7 @@ public static class ReportOps
         {
             var name = displayNames is not null && index < displayNames.Count ? displayNames[index] : null;
             var modelId = semanticModelIds is not null && index < semanticModelIds.Count ? semanticModelIds[index] : null;
-            results.Add(Deploy(client, items[index], name, independent, modelId, originCache, powerBi, makePowerBi, progress));
+            results.Add(Deploy(client, items[index], name, excludeModel, modelId, originCache, powerBi, makePowerBi, progress));
         }
 
         return results;
@@ -436,11 +436,11 @@ public static class ReportOps
     public static List<OpResult> RunDeleteBatch(FabricClient client, IReadOnlyList<WorkItem> items) =>
         FabricItemApi.RunBatch(client, Kind, items, "deleting", (item, label) => Delete(client, item, label));
 
-    /// <summary>Warning body for joined report download / compare: <paramref name="detail"/> then the <c>--independent</c> hint.</summary>
+    /// <summary>Warning body for joined report download / compare: <paramref name="detail"/> then the <c>--exclude-model</c> hint.</summary>
     public static string JoinedModelAsideText(string detail)
     {
         var text = detail.EndsWith('.') || detail.EndsWith('!') || detail.EndsWith('?') ? detail : detail + ".";
-        return $"{text} Use --independent / -i for report only.";
+        return $"{text} Use --exclude-model / -e for report only.";
     }
 
     /// <summary>Run <paramref name="work"/> with the shared client, or a fresh authenticated one that is disposed after.</summary>
@@ -456,9 +456,9 @@ public static class ReportOps
         return work(pbi);
     }
 
-    private static bool PlansDeployModelStep(WorkItem item, bool independent)
+    private static bool PlansDeployModelStep(WorkItem item, bool excludeModel)
     {
-        if (independent || item.File is null || ReportDefinition.IsPbix(item.File))
+        if (excludeModel || item.File is null || ReportDefinition.IsPbix(item.File))
         {
             return false;
         }
@@ -633,13 +633,13 @@ public static class ReportOps
         ActivityStatus.WarnAside(JoinedModelAsideText($"Also downloading connected semantic model {DisplayFormat.FormatItemRef(label, modelId)}"));
     }
 
-    private static OpResult DownloadPbix(WorkItem item, bool independent, PowerBiClient? powerBi, Func<PowerBiClient> makePowerBi, string? name)
+    private static OpResult DownloadPbix(WorkItem item, bool excludeModel, PowerBiClient? powerBi, Func<PowerBiClient> makePowerBi, string? name)
     {
         var target = item.Target!;
         var file = item.File!;
         var reference = DisplayFormat.FormatItemRef(name, target.ItemId);
         var fileLabel = DisplayFormat.FormatLocalPath(file);
-        var downloadType = independent ? "LiveConnect" : "IncludeModel";
+        var downloadType = excludeModel ? "LiveConnect" : "IncludeModel";
         return WithPowerBi(powerBi, makePowerBi, pbi =>
         {
             byte[] payload;
@@ -649,7 +649,7 @@ public static class ReportOps
             }
             catch (PowerBiApiException exc)
             {
-                if (independent)
+                if (excludeModel)
                 {
                     return new OpResult(false, $"PBIX download failed {reference}: {exc.Message}", target.WorkspaceId, target.ItemId);
                 }
@@ -676,20 +676,20 @@ public static class ReportOps
             }
 
             WriteBytes(file, payload);
-            var note = independent ? " (report only / LiveConnect)" : " (IncludeModel — report + semantic model)";
+            var note = excludeModel ? " (report only / LiveConnect)" : " (IncludeModel — report + semantic model)";
             return new OpResult(true, $"downloaded report {reference} -> {fileLabel}{note}", target.WorkspaceId, target.ItemId);
         });
     }
 
-    private static OpResult DeployPbix(WorkItem item, string? displayName, bool independent, PowerBiClient? powerBi, Func<PowerBiClient> makePowerBi)
+    private static OpResult DeployPbix(WorkItem item, string? displayName, bool excludeModel, PowerBiClient? powerBi, Func<PowerBiClient> makePowerBi)
     {
         var target = item.Target!;
         var file = item.File!;
-        if (independent)
+        if (excludeModel)
         {
             return new OpResult(
                 false,
-                "report deploy --independent cannot publish a thick .pbix (Import always replaces the embedded model with the report). Omit --independent for full publish, use a *.Report folder, or use semantic-model deploy --independent for skipReport",
+                "report deploy --exclude-model cannot publish a thick .pbix (Import always replaces the embedded model with the report). Omit --exclude-model for full publish, use a *.Report folder, or use semantic-model deploy --exclude-report for skipReport",
                 target.WorkspaceId,
                 target.ItemId);
         }
@@ -753,7 +753,7 @@ public static class ReportOps
             else if (ReportDefinition.ParseDatasetReference(ReportDefinition.LoadPbir(item.File)).Kind == DatasetReference.ByPathKind)
             {
                 throw new ReportDefinitionException(
-                    "report still uses byPath; omit --independent to deploy the joined semantic model (rewrites to byConnection), or bind definition.pbir to byConnection first");
+                    "report still uses byPath; omit --exclude-model to deploy the joined semantic model (rewrites to byConnection), or bind definition.pbir to byConnection first");
             }
 
             return (ReportDefinition.PackDefinition(item.File, pbirOverride), DisplayFormat.FormatLocalPath(item.File));

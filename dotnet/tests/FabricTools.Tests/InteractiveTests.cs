@@ -159,7 +159,7 @@ public sealed class InteractiveTests : IDisposable
         Assert.Equal([Item], pipeline.Request!.OriginValues);
         Assert.Null(pipeline.Request.Names);
         Assert.True(Run("dataflow", "deploy", "execute", "file", "x", Item, "No", "No", "Yes", "No", "Yes").Options!.Publish);
-        Assert.True(Run("report", "download", "execute", Item, "No", "No", "No", "Yes", "Yes").Options!.Independent);
+        Assert.True(Run("report", "download", "execute", Item, "No", "No", "No", "Yes", "Yes").Options!.ExcludeModel);
     }
 
     [Fact]

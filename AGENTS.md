@@ -209,9 +209,9 @@ When adding a new syncable Fabric / Power BI artifact kind, wire it end-to-end i
 
 - Format: Fabric Git-style `*.SemanticModel` folder (`definition.pbism` required; TMDL `definition/` **or** TMSL `model.bim`, not both)
 - API: Fabric SemanticModel (`/workspaces/{ws}/semanticModels/...` + create via `/items` with type `SemanticModel`)
-- Deploy: create or overwrite (`updateDefinition`; `updateMetadata=true` when `.platform` is present); `--independent` / `-i` reserved for future thick `.pbix` (`skipReport`); no-op for folders
+- Deploy: create or overwrite (`updateDefinition`; `updateMetadata=true` when `.platform` is present); `--exclude-report` / `-e` reserved for future thick `.pbix` (`skipReport`); no-op for folders
 - Compare: multi-part unified diff (relative paths; JSON/`.pbism`/`.bim` pretty-printed)
-- Delete: Fabric soft delete; service also removes dependent reports — confirm lists known consumers in the workspace (Power BI report list, best-effort); **no** `--independent` (cascade cannot be opted out)
+- Delete: Fabric soft delete; service also removes dependent reports — confirm lists known consumers in the workspace (Power BI report list, best-effort); **no** `--exclude-report` (cascade cannot be opted out)
 - Overwrite confirm lists other reports bound to the model (best-effort)
 - Refresh: `semantic-model refresh` → Power BI `POST .../groups/{ws}/datasets/{id}/refreshes` (standard refresh, `notifyOption=NoNotification`; not enhanced); waits by matching the refresh history entry by request id (`Unknown` = in progress)
 - Role membership (`semantic-model role list|member add|member remove`): Windows-only; built-in TOM over XMLA; `-t` / `workspaceId:*` / `-f`; membership only (not DAX filters); capacity needs XMLA read/write; personal (My) workspace uses XMLA v2 URL from token claims and requires a non-null `capacityId` (preflight `xmla_capacity_required`); staged spinner (`connecting via XMLA` → `loading model` → mutate/save); hard connect watchdog + timeouts via `FABRIC_TOOLS_XMLA_TIMEOUT` (25s) / `FABRIC_TOOLS_XMLA_CONNECT_TIMEOUT` (15s); failures include stage; `FABRIC_TOOLS_READONLY` blocks member add/remove execute (dry-run allowed)
@@ -221,7 +221,7 @@ When adding a new syncable Fabric / Power BI artifact kind, wire it end-to-end i
 - Format: Fabric Git-style `*.Report` folder (`definition.pbir` required; PBIR `definition/` **or** PBIR-Legacy `report.json`) or Power BI `.pbix`
 - API: Fabric Report Items for folders; Power BI Import/Export for `.pbix`
 - Join by default when a packable model is present (sibling / `byPath` `.SemanticModel`, or thick `.pbix` / `IncludeModel`); thin/live-connect → report only
-- Opt-out: `--independent` / `-i` on download/deploy/compare (not delete). Thick `.pbix` + `--independent` → error
+- Opt-out: `--exclude-model` / `-e` on download/deploy/compare (not delete; also on `pack`). Thick `.pbix` + `--exclude-model` → error
 - Deploy joined folders: create/update model, rewrite `definition.pbir` to `byConnection`, then report
 - Folder download writes a sibling `{stem}.pbip` Power BI Desktop shortcut (not a definition part; not packed). Joined download with a successful model download rewrites local `definition.pbir` to `byPath` (`../{stem}.SemanticModel`) so Desktop opens the local model; otherwise the service bind is kept
 - Compare: folders/origins only (reject `.pbix`); a local `byPath` bind is treated as equal to the remote `byConnection` bind
