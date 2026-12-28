@@ -106,12 +106,42 @@ public sealed class Installer(
             var legacy = _userPath.Remove(Paths.LegacyBin) | FileTree.TryDelete(Paths.LegacyBin);
             var cache = ExtractCache().Aggregate(false, (any, entry) => FileTree.TryDelete(entry) | any);
             FileTree.TryDeleteIfEmpty(Paths.Cache);
+            DeleteOwnDownload();
             return new InstallResult(Paths.Exe, Paths.App, pathChanged, legacy, cache);
         }
         catch (Exception exc) when (exc is IOException or UnauthorizedAccessException or PlatformNotSupportedForEnvException)
         {
             throw new SetupException($"Could not install to {Paths.App}: {exc.Message}", exc);
         }
+    }
+
+    /// <summary>
+    /// When <c>setup update</c> started this install, the running exe is its download and is no longer needed. Doing it here
+    /// rather than in the update script also covers updates started by Python versions, whose script leaves the exe behind.
+    /// </summary>
+    private void DeleteOwnDownload()
+    {
+        if (!UserPath.Same(Path.GetDirectoryName(_runningExe)!, Paths.Update))
+        {
+            return;
+        }
+
+        try
+        {
+            DeleteAfterExit([_runningExe!]);
+        }
+        catch (Exception exc) when (exc is SetupException or IOException or UnauthorizedAccessException)
+        {
+            // The install itself worked; the next update replaces the file.
+        }
+    }
+
+    /// <summary>Delete files or folders once this process has exited (Windows cannot delete a running exe).</summary>
+    private void DeleteAfterExit(IEnumerable<string> paths)
+    {
+        var script = Path.Combine(Path.GetTempPath(), $"fabric-tools-delete-{Guid.NewGuid():N}.ps1");
+        File.WriteAllText(script, HelperScript.DeletePaths);
+        _runHelper(script, [Pid, .. paths]);
     }
 
     /// <summary>Copy first and swap by renaming, which works while the old exe runs and never leaves the folder without one.</summary>
@@ -162,9 +192,7 @@ public sealed class Installer(
 
             if (scheduled.Count > 0)
             {
-                var script = Path.Combine(Path.GetTempPath(), $"fabric-tools-uninstall-{Guid.NewGuid():N}.ps1");
-                File.WriteAllText(script, HelperScript.DeleteFolders);
-                _runHelper(script, [Pid, .. scheduled]);
+                DeleteAfterExit(scheduled);
             }
 
             FileTree.TryDeleteIfEmpty(Paths.Root);
@@ -331,25 +359,21 @@ internal static class HelperScript
 
         """ + WaitForExit + """
         & $Exe setup install *> (Join-Path $PSScriptRoot 'install.log')
-        $code = $LASTEXITCODE
-        if ($code -eq 0) {
-          Remove-Item -LiteralPath $Exe -Force -ErrorAction SilentlyContinue
-        }
-        exit $code
+        exit $LASTEXITCODE
 
         """;
 
-    public const string DeleteFolders = """
+    public const string DeletePaths = """
         param(
           [Parameter(Mandatory = $true)][int] $WaitPid,
-          [Parameter(Mandatory = $true, ValueFromRemainingArguments = $true)][string[]] $Folders
+          [Parameter(Mandatory = $true, ValueFromRemainingArguments = $true)][string[]] $Paths
         )
 
         """ + WaitForExit + """
-        foreach ($folder in $Folders) {
-          for ($try = 0; $try -lt 10 -and (Test-Path -LiteralPath $folder); $try++) {
-            Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
-            if (Test-Path -LiteralPath $folder) { Start-Sleep -Milliseconds 500 }
+        foreach ($path in $Paths) {
+          for ($try = 0; $try -lt 10 -and (Test-Path -LiteralPath $path); $try++) {
+            Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $path) { Start-Sleep -Milliseconds 500 }
           }
         }
         Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue

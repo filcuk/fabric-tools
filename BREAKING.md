@@ -1,6 +1,8 @@
 # BREAKING.md
 
-## .NET port (unreleased)
+## v0.8.0
+
+`fabric-tools` is now a .NET app. The commands and flags stay the same, apart from the changes below.
 
 - **Manifest rewrite**: `download -m` / `compare -m` now keep each entry's existing `displayName` and `semanticModelId` (the Python CLI dropped both when rewriting the `.ftdep`)
 - **Paginated report overwrite**: `paginated-report deploy` onto an existing report now works; the Python CLI always failed with "do not pass --name". An explicit `--name` / `-n` is still rejected
@@ -15,7 +17,7 @@
 - **Manifest move**: `manifest move` to another folder rewrites relative `file` / `remap` paths so they still point at the same files
 - **Manifest delete filter**: `manifest delete --filter` / `-f` is now an error; the Python CLI ignored it and deleted the file
 - **Inspect output**: `inspect` lists are no longer wrapped, so piped output keeps one item per line
-- **Setup install**: the installed app is now a single exe. Installing works while an older `fabric-tools` is running, and removes the files of the Python version. It needs the release exe: a development build can no longer register a `.cmd` launcher
+- **Setup install**: the installed app is now a single exe. Installing works while an older `fabric-tools` is running, and removes the files of the Python version, including the exe that its `setup update` downloaded. It needs the release exe: a development build can no longer register a `.cmd` launcher
 - **Release download**: releases now offer `fabric-tools.zip`; unzip it and run `fabric-tools.exe`. `setup update` downloads and unzips it by itself
 - **Setup uninstall**: works when run from the installed exe; its folder is deleted right after the command exits
 - **Setup clean / status cache**: only cover files unpacked by Python versions. The stored update check no longer counts as cache and is kept by `setup clean`

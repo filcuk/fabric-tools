@@ -366,7 +366,39 @@ public sealed class SetupTests : IDisposable
         Assert.Equal(0, RunScript(script, [waitFor.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), exe]));
         Assert.True(waitFor.HasExited);
         Assert.Contains("got setup install", File.ReadAllText(Path.Combine(_paths.Update, "install.log")), StringComparison.Ordinal);
-        Assert.False(File.Exists(exe));
+    }
+
+    /// <summary>Python 0.7.0 runs <c>setup install</c> of its download the same way, and never deletes it.</summary>
+    [Fact]
+    public void InstallFromTheUpdateFolderDeletesTheDownloadAfterExit()
+    {
+        var download = Put("update/fabric-tools.exe", "new exe");
+        var log = Put("update/install.log");
+        NewInstaller(download).Install();
+        Assert.Equal("new exe", File.ReadAllText(_paths.Exe));
+        Assert.True(File.Exists(download));
+        var (script, args) = Assert.Single(_helpers);
+        try
+        {
+            Assert.Equal(download, Assert.Single(args.Skip(1)));
+            Assert.Equal(0, RunScript(script, ["2147483646", .. args.Skip(1)]));
+            Assert.False(File.Exists(download));
+            Assert.True(File.Exists(log) && File.Exists(_paths.Exe));
+            Assert.False(File.Exists(script));
+        }
+        finally
+        {
+            File.Delete(script);
+        }
+
+        // A failing helper must not fail the install.
+        Put("update/fabric-tools.exe", "newer exe");
+        new Installer(_paths, _path, download, (path, _) =>
+        {
+            File.Delete(path);
+            throw new SetupException("no PowerShell");
+        }).Install();
+        Assert.Equal("newer exe", File.ReadAllText(_paths.Exe));
     }
 
     private static int RunScript(string script, IEnumerable<string> args)
