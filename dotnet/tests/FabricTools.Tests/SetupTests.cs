@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json.Nodes;
 using FabricTools.Cli;
 using FabricTools.Cli.Commands;
@@ -439,6 +440,38 @@ public sealed class SetupTests : IDisposable
         Assert.Contains("(update check failed)", Invoke(new MockHttp(_ => MockHttp.Respond(500)), null, "setup", "status").Text, StringComparison.Ordinal);
         _env = EnvInfo.DisableUpdateCheckEnv;
         Assert.DoesNotContain("(up", Invoke(new MockHttp(_ => throw new InvalidOperationException()), null, "setup", "status").Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StatusCommandShowsWhyTheCheckFailed()
+    {
+        NewInstaller().Install();
+        var reset = DateTimeOffset.UtcNow.AddMinutes(30);
+        var limited = Invoke(
+            new MockHttp(_ => MockHttp.Respond(
+                403,
+                new JsonObject { ["message"] = "API rate limit exceeded for 203.0.113.7." },
+                ("x-ratelimit-remaining", "0"),
+                ("x-ratelimit-reset", reset.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)))),
+            null,
+            "setup",
+            "status");
+        Assert.Contains("(update check failed)", limited.Text, StringComparison.Ordinal);
+        Assert.Contains(
+            $"Update check: GitHub API rate limit reached for this network; resets at {reset.ToLocalTime():HH:mm}",
+            limited.Text,
+            StringComparison.Ordinal);
+
+        var error = Invoke(
+            new MockHttp(_ => MockHttp.Respond(403, new JsonObject { ["message"] = "Forbidden by proxy" })), null, "setup", "status");
+        Assert.Contains("Update check: GitHub API error HTTP 403: Forbidden by proxy", error.Text, StringComparison.Ordinal);
+
+        var offline = Invoke(
+            new MockHttp(_ => throw new HttpRequestException("SSL failed", new IOException("certificate chain untrusted"))),
+            null,
+            "setup",
+            "status");
+        Assert.Contains("Update check: failed to reach GitHub: SSL failed (certificate chain untrusted)", offline.Text, StringComparison.Ordinal);
     }
 
     [Fact]

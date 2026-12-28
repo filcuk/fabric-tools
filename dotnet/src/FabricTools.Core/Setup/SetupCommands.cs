@@ -154,7 +154,7 @@ public static class SetupCommands
         var status = context.MakeInstaller().Status();
         if (BackgroundUpdateCheck.IsDisabled(context.GetEnv))
         {
-            PrintLines(StatusLines(status, VersionValue(status.Version, null, null)));
+            PrintLines(StatusLines(status, VersionValue(status.Version, null, null), null));
         }
         else if (IsLiveTerminal())
         {
@@ -164,8 +164,8 @@ public static class SetupCommands
         }
         else
         {
-            var (result, note) = StatusCheck(context, status.Version);
-            PrintLines(StatusLines(status, VersionValue(status.Version, result, note)));
+            var check = StatusCheck(context, status.Version);
+            PrintLines(StatusLines(status, VersionValue(status.Version, check.Result, check.Note), check.Detail));
         }
 
         if (status is { State: InstallState.Installed, CachePresent: true })
@@ -177,9 +177,9 @@ public static class SetupCommands
         return ExitCodes.Ok;
     });
 
-    private static void ShowLive(SetupStatus status, Task<(UpdateCheckResult? Result, string? Note)> check, Func<string> nextFrame)
+    private static void ShowLive(SetupStatus status, Task<StatusCheckResult> check, Func<string> nextFrame)
     {
-        Markup Block(string version) => new(string.Join('\n', StatusLines(status, version)));
+        Markup Block(string version, string? detail = null) => new(string.Join('\n', StatusLines(status, version, detail)));
         string Waiting() => $"{Styled(status.Version, Palette.Ok)} {Styled(nextFrame() + " checking…", Palette.Dim)}";
 
         Consoles.Out.Live(Block(Waiting())).Start(live =>
@@ -189,21 +189,27 @@ public static class SetupCommands
                 live.UpdateTarget(Block(Waiting()));
             }
 
-            live.UpdateTarget(Block(VersionValue(status.Version, check.Result.Result, check.Result.Note)));
+            var done = check.Result;
+            live.UpdateTarget(Block(VersionValue(status.Version, done.Result, done.Note), done.Detail));
         });
     }
 
-    private static (UpdateCheckResult? Result, string? Note) StatusCheck(SetupContext context, string version)
+    /// <summary>Check outcome for the Version row; <c>Detail</c> is the reason a check failed (shown dim below the rows).</summary>
+    private sealed record StatusCheckResult(UpdateCheckResult? Result, string? Note, string? Detail);
+
+    private static StatusCheckResult StatusCheck(SetupContext context, string version)
     {
         try
         {
             var result = UpdateCheck.Check(version, context.Http);
             context.SaveCheck(result);
-            return (result, null);
+            return new(result, null, null);
         }
         catch (UpdateCheckException exc)
         {
-            return (null, exc.TimedOut ? "update check timeout" : "update check failed");
+            return exc.TimedOut
+                ? new(null, "update check timeout", null)
+                : new(null, "update check failed", exc.Message);
         }
     }
 
@@ -215,7 +221,7 @@ public static class SetupCommands
         _ => Styled(version, Palette.Ok),
     };
 
-    private static List<string> StatusLines(SetupStatus status, string version)
+    private static List<string> StatusLines(SetupStatus status, string version, string? detail)
     {
         var (state, style) = status.State switch
         {
@@ -236,7 +242,14 @@ public static class SetupCommands
             ("Cache", status.CachePresent ? Styled("yes", Palette.Warn) : Styled("no", Palette.Ok)),
         ];
         var width = rows.Max(r => r.Key.Length);
-        return [.. rows.Select(r => $"{Styled(r.Key.PadLeft(width), Palette.Dim)}  {r.Value}")];
+        var lines = rows.Select(r => $"{Styled(r.Key.PadLeft(width), Palette.Dim)}  {r.Value}").ToList();
+        if (detail is not null)
+        {
+            lines.Add(string.Empty);
+            lines.Add(Styled($"Update check: {detail}", Palette.Dim));
+        }
+
+        return lines;
     }
 
     private static void PrintLines(List<string> lines) => lines.ForEach(line => Echo.Markup(line));
