@@ -825,7 +825,7 @@ for (const id of ["useShort", "showHidden", "showIssues"]) document.getElementBy
   renderTree(); renderDetail();
   const v = document.querySelector("nav.tabs button.on").dataset.view; if (v !== "explore") showView(v);
 });
-document.getElementById("meta").textContent = `v${CLI.version} · generated ${CLI.generated}`;
+document.getElementById("meta").textContent = `${CLI.version} · app ${CLI.appVersion} · generated ${CLI.generated}`;
 // #notebook/deploy opens a command; @explore / @hier / @matrix / @flags picks a view (no hash = Start);
 // !issues turns the highlight on.
 const fromHash = () => {

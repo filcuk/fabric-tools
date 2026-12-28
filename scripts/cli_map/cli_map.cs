@@ -5,6 +5,7 @@
 #:project ../../dotnet/src/FabricTools.Cli/FabricTools.Cli.csproj
 
 using System.CommandLine;
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -64,8 +65,9 @@ JsonObject Describe(Command command)
 
 var root = Describe(CliApp.Build());
 root["name"] = CliApp.ProgramName;
-root["version"] = CliApp.Version;
-root["generated"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+root["version"] = GitDescribe(repo) ?? "v" + CliApp.Version;
+root["appVersion"] = CliApp.Version;
+root["generated"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm 'UTC'");
 
 var template = File.ReadAllText(Path.Combine(scriptDir, "cli_map.html"));
 var json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = false }).Replace("</", "<\\/");
@@ -82,3 +84,25 @@ Console.WriteLine($"Wrote {Path.GetRelativePath(Environment.CurrentDirectory, ou
 return 0;
 
 static string ScriptPath([CallerFilePath] string path = "") => path;
+
+// Tag-relative version of the checkout (v0.8.0-14-g0a91217); null when git or the history is missing.
+static string? GitDescribe(string repo)
+{
+    try
+    {
+        var info = new ProcessStartInfo("git", "describe --tags --always --dirty")
+        {
+            WorkingDirectory = repo,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        using var git = Process.Start(info)!;
+        var text = git.StandardOutput.ReadToEnd().Trim();
+        git.WaitForExit();
+        return git.ExitCode == 0 && text.Length > 0 ? text : null;
+    }
+    catch (System.ComponentModel.Win32Exception)
+    {
+        return null;
+    }
+}

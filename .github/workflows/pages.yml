@@ -1,0 +1,62 @@
+name: pages
+
+# Publishes the CLI map (scripts/cli_map) to GitHub Pages whenever main changes.
+# One-time repo setting: Settings → Pages → Source: GitHub Actions.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dotnet/**"
+      - "scripts/cli_map/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # The map loads the CLI project, which targets net10.0-windows.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags, so git describe gives the version
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: dotnet/global.json
+
+      - name: Generate the CLI map
+        run: dotnet run scripts/cli_map/cli_map.cs _site/index.html
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-map
+          path: _site
+
+  deploy:
+    needs: build
+    # The Pages artifact is packaged on Linux; upload-pages-artifact relies on GNU tar.
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-map
+          path: _site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

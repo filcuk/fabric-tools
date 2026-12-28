@@ -52,6 +52,7 @@ It replaced a Python CLI (last release 0.7.0). Names starting with `Py` and some
 - `dotnet/spikes/XmlaSpike/` — TOM single-file proof of concept (not in the solution)
 - `fixtures/` — golden data asserted by `GoldenFixtureTests` and others; edit by hand after an intended behaviour change
 - `scripts/build_exe.ps1` — single-file publish → `dist/fabric-tools.exe` and `dist/fabric-tools.zip`
+- `scripts/cli_map/` — `cli_map.cs` fills the `cli_map.html` template from `CliApp.Build()` → `dist/cli-map.html`; published to GitHub Pages from main (`.github/workflows/pages.yml`)
 
 ## Conventions
 
