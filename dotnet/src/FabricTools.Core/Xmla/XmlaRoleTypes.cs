@@ -1,13 +1,19 @@
-using System.Text.Json.Nodes;
-
 namespace FabricTools.Xmla;
 
-/// <summary>Role-membership operation on one semantic model.</summary>
+/// <summary>Role operation chosen on the command line (one semantic model at a time).</summary>
 public enum XmlaRoleAction
 {
     List,
     MemberAdd,
     MemberRemove,
+    RoleCreate,
+    RoleDelete,
+    RoleRename,
+    RoleSet,
+    FilterSet,
+    FilterClear,
+    OlsSet,
+    OlsClear,
 }
 
 /// <summary>XMLA role operation failure (mirrors <c>XmlaRolesError</c>); <see cref="Code"/> and <see cref="Stage"/> are shown to the user.</summary>
@@ -21,14 +27,15 @@ public sealed class XmlaRolesException(string message, string? code = null, stri
     public string? Stage { get; } = stage;
 }
 
-/// <summary>Successful role operation; <paramref name="Roles"/> are JSON snapshots for the <c>{"roles": …}</c> output.</summary>
-public sealed record XmlaRolesResult(bool Changed, string Message, IReadOnlyList<JsonObject> Roles);
+/// <summary>Successful role operation; <paramref name="Roles"/> are printed as <c>{"roles": …}</c> (see <see cref="RoleJson"/>).</summary>
+public sealed record XmlaRolesResult(bool Changed, string Message, IReadOnlyList<RoleSpec> Roles);
 
-/// <summary>One resolved role operation. A class, not a record: a generated <c>ToString</c> would include the token.</summary>
+/// <summary>
+/// One resolved role operation: read the roles when <see cref="Changes"/> is empty, else apply the changes in order and save once.
+/// A class, not a record: a generated <c>ToString</c> would include the token.
+/// </summary>
 public sealed class XmlaRolesRequest
 {
-    public required XmlaRoleAction Action { get; init; }
-
     public required string WorkspaceName { get; init; }
 
     public required string DatabaseName { get; init; }
@@ -39,9 +46,9 @@ public sealed class XmlaRolesRequest
 
     public required int ConnectTimeoutSeconds { get; init; }
 
-    public string? RoleName { get; init; }
+    public IReadOnlyList<RoleChange> Changes { get; init; } = [];
 
-    public string? MemberName { get; init; }
+    public bool IsRead => Changes.Count == 0;
 }
 
 /// <summary>Tabular client boundary: TOM needs the Windows Desktop framework, so its implementation lives outside Core.</summary>
@@ -62,6 +69,7 @@ public static class XmlaStages
     public const string ListingRoles = "listing_roles";
     public const string AddingMember = "adding_member";
     public const string RemovingMember = "removing_member";
+    public const string ApplyingChanges = "applying_changes";
     public const string Saving = "saving";
 
     /// <summary>Spinner wording for a stage (unknown stages show with spaces).</summary>
@@ -72,6 +80,7 @@ public static class XmlaStages
         ListingRoles => "listing roles",
         AddingMember => "adding role member",
         RemovingMember => "removing role member",
+        ApplyingChanges => "applying role changes",
         Saving => "saving model changes",
         _ => stage.Replace('_', ' '),
     };

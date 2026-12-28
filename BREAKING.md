@@ -1,6 +1,6 @@
 # BREAKING.md
 
-## Unreleased
+## v0.9.0
 
 - **Link selectors**: `--origin` / `-o` and `--target` / `-t` accept item URLs and `<workspaceId>/<type>/<itemId>` paths. A relative local path that is exactly `<guid>/<name>/<guid>` or `<guid>/`, or starts with `groups/<guid>` / `workspaces/<guid>`, is now read as a remote selector; prefix it with `.\` to keep it local. An `http://` / `https://` value that is not an item link is now an error instead of a local path
 - **Download into a folder**: `download --target` / `-t` with a trailing `\` or `/` (`-t .\out\`) now saves under the remote name inside that folder; it used to name the artifact `out`. `-t .` and `-t ..` are no longer errors. Without the trailing slash nothing changes

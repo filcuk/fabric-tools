@@ -31,9 +31,10 @@ What `--origin` / `--target` / `--filter` mean in each mode is in the
 
 ### `-i` (include family)
 
-`-i` is shared by `--include-schedules`, `--include-outputs` and the root
-`--interactive`, on different commands. That is intentional: the `include-*` flags
-add optional parts to the sync scope. New `-i` usages should stay in this pattern.
+`-i` is shared by `--include-schedules`, `--include-outputs`, `--include-members`
+(`semantic-model role export|compare|apply`) and the root `--interactive`, on
+different commands. That is intentional: the `include-*` flags add optional parts
+to the sync scope. New `-i` usages should stay in this pattern.
 The inspect type filter is **`--artifact` / `-a`**, not `-i`.
 
 ### `-e` (exclude family)
@@ -47,7 +48,7 @@ Both drop the paired item from the sync scope.
 Each word gets its own initial, and no command has both flags of a pair:
 
 - `-r`: `--remap` (deploy commands, `pack deploy`) and `--role`
-  (`semantic-model role member add|remove`)
+  (`semantic-model role …` commands that change one role)
 - `-c`: `--cells` (`notebook deploy`) and `--check` (`setup update`)
 - `-p`: `--publish` (`dataflow deploy`, `pack deploy`) and `--parameter`
   (`notebook run`, `pipeline run`)
@@ -61,6 +62,9 @@ If a command ever needs both flags of a pair, one of them must change.
 | `--no-wait` / `-w` | Primary word is `wait`; there is no `--wait` flag |
 | `--notify` | `-n` is `--name` |
 | `--member` | `-m` stays `--manifest` everywhere |
+| `--table`, `--column`, `--access`, `--permission` (`semantic-model role …`) | `-t`, `-c`, `-a`, `-p` are taken by other options |
+| `--expression`, `--description` (`semantic-model role …`) | `-e` is the exclude family; `-d` is `--dry-run` |
+| `--prune` (`semantic-model role apply\|compare`) | `-p` is `--publish` / `--parameter` |
 
 ## Disabled flags
 

@@ -149,19 +149,17 @@ public static class XmlaRoles
     }
 
     /// <summary>
-    /// Run one role operation under the hard limits. Under <c>FABRIC_TOOLS_ENDPOINT</c> the data source is
+    /// Read the roles (no <paramref name="changes"/>) or apply the changes, under the hard limits. Under <c>FABRIC_TOOLS_ENDPOINT</c> the data source is
     /// <c>{endpoint}/xmla/{workspaceId}</c>, without the token-claim lookup for My workspace.
     /// </summary>
     public static XmlaRolesResult Invoke(
         IXmlaRoleClient client,
-        XmlaRoleAction action,
+        IReadOnlyList<RoleChange> changes,
         string workspaceId,
         string workspaceName,
         string? workspaceType,
         string databaseName,
         string accessToken,
-        string? roleName = null,
-        string? memberName = null,
         Action<string>? onStage = null,
         Func<string, string?>? getEnv = null,
         CancellationToken cancel = default)
@@ -182,14 +180,12 @@ public static class XmlaRoles
 
         var request = new XmlaRolesRequest
         {
-            Action = action,
             WorkspaceName = workspaceName,
             DatabaseName = databaseName,
             DataSource = dataSource,
             AccessToken = accessToken,
             ConnectTimeoutSeconds = connectTimeout,
-            RoleName = roleName,
-            MemberName = memberName,
+            Changes = changes,
         };
         return XmlaWatchdog.Run(
             enterStage => client.Run(request, enterStage),

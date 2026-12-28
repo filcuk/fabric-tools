@@ -15,7 +15,7 @@
     <DebugType>embedded</DebugType>
 
     <!-- Product version: raise it before tagging a release (setup update compares it with the release tag). -->
-    <Version>0.8.0</Version>
+    <Version>0.9.0</Version>
     <!-- Plain `0.8.0` in ProductVersion and the version flag (setup status and update checks compare it). -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>fabric-tools</Product>

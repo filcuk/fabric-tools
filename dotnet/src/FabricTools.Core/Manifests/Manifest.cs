@@ -240,7 +240,8 @@ public static class Manifest
     /// Build a v3 pack from effective work items (one entry kind). <paramref name="itemIdOverrides"/>
     /// (e.g. create results) replaces item ids where set; <paramref name="semanticModelIdOverrides"/>
     /// sets report <c>semanticModelId</c>; <paramref name="remap"/> is the pack default and
-    /// <paramref name="entryRemaps"/> per entry; <paramref name="entryParameters"/> keeps run parameters per entry.
+    /// <paramref name="entryRemaps"/> per entry; <paramref name="entryParameters"/> keeps run parameters per entry;
+    /// <paramref name="prune"/> / <paramref name="includeMembers"/> are stored on <c>semantic-model-role</c> entries.
     /// </summary>
     public static DeploymentManifest FromWorkItems(
         IReadOnlyList<WorkItem> items,
@@ -250,7 +251,9 @@ public static class Manifest
         IReadOnlyList<string?>? semanticModelIdOverrides = null,
         string? remap = null,
         IReadOnlyList<string?>? entryRemaps = null,
-        IReadOnlyList<JsonObject?>? entryParameters = null)
+        IReadOnlyList<JsonObject?>? entryParameters = null,
+        bool prune = false,
+        bool includeMembers = false)
     {
         if (items.Count == 0)
         {
@@ -338,7 +341,9 @@ public static class Manifest
                 OriginItemId: item.Origin?.ItemId,
                 SemanticModelId: smOverrides[i],
                 Remap: string.IsNullOrEmpty(remaps[i]) ? null : PyPath.Resolve(remaps[i]!),
-                Parameters: ManifestKinds.ParameterKinds.Contains(kind) ? parameters[i] : null));
+                Parameters: ManifestKinds.ParameterKinds.Contains(kind) ? parameters[i] : null,
+                Prune: kind == ManifestKinds.SemanticModelRole && prune,
+                IncludeMembers: kind == ManifestKinds.SemanticModelRole && includeMembers));
         }
 
         return new DeploymentManifest(ManifestKinds.Pack, entries, SchemaVersionV3, packRemap);
@@ -553,6 +558,7 @@ public static class Manifest
             var smPart = !string.IsNullOrEmpty(entry.SemanticModelId) ? $", semanticModelId={entry.SemanticModelId}" : string.Empty;
             var remapPart = entry.Remap is not null ? $", remap={DisplayFormat.FormatLocalPath(entry.Remap)}" : string.Empty;
             var parametersPart = entry.Parameters is { Count: > 0 } ? $", parameters={string.Join(',', entry.Parameters.Select(p => p.Key))}" : string.Empty;
+            parametersPart += (entry.Prune ? ", prune" : string.Empty) + (entry.IncludeMembers ? ", includeMembers" : string.Empty);
             var source = entry.HasOrigin
                 ? $"{entry.OriginWorkspaceId}:{entry.OriginItemId}"
                 : DisplayFormat.FormatLocalPath(entry.File!);
@@ -753,6 +759,8 @@ public static class Manifest
 
         var remap = ParseOptionalPath(raw["remap"], baseDir, "remap", shown, index);
         var parameters = ParseParameters(raw["parameters"], kind, shown, index);
+        var prune = ParseRoleFlag(raw["prune"], "prune", kind, shown, index);
+        var includeMembers = ParseRoleFlag(raw["includeMembers"], "includeMembers", kind, shown, index);
 
         return new ManifestEntry(
             Kind: kind,
@@ -764,7 +772,31 @@ public static class Manifest
             OriginItemId: originItemId,
             SemanticModelId: semanticModelId,
             Remap: remap,
-            Parameters: parameters);
+            Parameters: parameters,
+            Prune: prune,
+            IncludeMembers: includeMembers);
+    }
+
+    /// <summary>Optional boolean that only <c>semantic-model-role</c> entries take.</summary>
+    private static bool ParseRoleFlag(JsonNode? node, string field, string kind, string shown, int index)
+    {
+        if (node is null)
+        {
+            return false;
+        }
+
+        if (node.GetValueKind() is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            throw new ManifestException($"entries[{index}].{field} must be true or false in {shown}");
+        }
+
+        if (kind != ManifestKinds.SemanticModelRole)
+        {
+            throw new ManifestException(
+                $"entries[{index}].{field} is only allowed on {ManifestKinds.SemanticModelRole} entries (not {kind}) in {shown}");
+        }
+
+        return node.GetValue<bool>();
     }
 
     /// <summary>
@@ -853,6 +885,16 @@ public static class Manifest
         if (entry.Parameters is { Count: > 0 })
         {
             payload["parameters"] = entry.Parameters.DeepClone();
+        }
+
+        if (entry.Prune)
+        {
+            payload["prune"] = true;
+        }
+
+        if (entry.IncludeMembers)
+        {
+            payload["includeMembers"] = true;
         }
 
         return payload;

@@ -3,7 +3,9 @@ using FabricTools.Definitions;
 using FabricTools.Display;
 using FabricTools.Manifests;
 using FabricTools.Parsing;
+using FabricTools.Sync.Kinds;
 using FabricTools.Ui;
+using FabricTools.Xmla;
 
 namespace FabricTools.Sync;
 
@@ -36,11 +38,16 @@ public sealed class PackRequest
 /// </summary>
 public static class PackRunner
 {
-    public static int RunPackCommand(PackRequest request, Func<FabricClient>? makeClient = null, Func<PowerBiClient>? makePowerBi = null)
+    public static int RunPackCommand(
+        PackRequest request,
+        Func<FabricClient>? makeClient = null,
+        Func<PowerBiClient>? makePowerBi = null,
+        Func<IXmlaRoleClient>? makeRoleClient = null,
+        Func<string>? getRoleToken = null)
     {
         try
         {
-            return Run(request, makeClient, makePowerBi);
+            return Run(request, makeClient, makePowerBi, makeRoleClient, getRoleToken);
         }
         catch (SyncExitException exit)
         {
@@ -53,7 +60,7 @@ public static class PackRunner
         }
     }
 
-    private static int Run(PackRequest req, Func<FabricClient>? makeClient, Func<PowerBiClient>? makePowerBi)
+    private static int Run(PackRequest req, Func<FabricClient>? makeClient, Func<PowerBiClient>? makePowerBi, Func<IXmlaRoleClient>? makeRoleClient, Func<string>? getRoleToken)
     {
         SyncCommon.EnforceReadonlyCommand(req.Mode, req.DryRun, req.GetEnv);
         ValidateFlags(req);
@@ -69,6 +76,13 @@ public static class PackRunner
         var options = new KindOptions(req.Publish, req.IncludeSchedules, req.ExcludeModel);
         foreach (var (kind, entries) in groups)
         {
+            if (kind == ManifestKinds.SemanticModelRole && req.Mode == CommandMode.Delete)
+            {
+                // Roles live in their model: deleting the model removes them, and there is nothing else to delete.
+                Echo.Line($"pack delete: {kind} skipped ({entries.Count} entr{(entries.Count == 1 ? "y" : "ies")}; roles go with their model)", Palette.Dim);
+                continue;
+            }
+
             Echo.Line($"pack {req.Mode.ToWord()}: {kind} ({entries.Count} entr{(entries.Count == 1 ? "y" : "ies")})", Palette.Ok);
             var sync = new SyncRequest
             {
@@ -87,7 +101,7 @@ public static class PackRunner
                     }
                 },
             };
-            if (KindRunners.Run(kind, sync, options, makeClient, makePowerBi) == ExitCodes.Ok)
+            if (KindRunners.Run(kind, sync, options, makeClient, makePowerBi, makeRoleClient, getRoleToken) == ExitCodes.Ok)
             {
                 continue;
             }
@@ -139,6 +153,16 @@ public static class PackRunner
 
         foreach (var (kind, entries) in groups)
         {
+            if (kind == ManifestKinds.SemanticModelRole)
+            {
+                if (req.Mode != CommandMode.Delete)
+                {
+                    SemanticModelRoleFileSync.ValidateEntries(entries, SemanticModelRoleFileSync.ActionFor(req.Mode), DisplayFormat.FormatLocalPath(path));
+                }
+
+                continue;
+            }
+
             SyncCommon.ResolveLoadedManifest(
                 req.Mode, kind, pack with { Entries = entries }, path, req.DryRun, deployCreateOnly: kind == ManifestKinds.DataflowGen1);
         }

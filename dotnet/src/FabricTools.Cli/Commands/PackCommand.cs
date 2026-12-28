@@ -2,6 +2,8 @@ using System.CommandLine;
 using FabricTools.Cli.Help;
 using FabricTools.Clients;
 using FabricTools.Sync;
+using FabricTools.Tom;
+using FabricTools.Xmla;
 using static FabricTools.Cli.Commands.SyncOptions;
 
 namespace FabricTools.Cli.Commands;
@@ -15,6 +17,9 @@ internal static class PackCommand
     internal static Func<PowerBiClient>? MakePowerBi { get; set; }
 
     internal static Func<string, string?>? GetEnv { get; set; }
+
+    /// <summary>Test hook: XMLA client for <c>semantic-model-role</c> entries (default: TOM).</summary>
+    internal static Func<IXmlaRoleClient>? MakeRoleClient { get; set; }
 
     public static Command Build()
     {
@@ -73,7 +78,8 @@ internal static class PackCommand
                 GetEnv = GetEnv,
             },
             MakeClient,
-            MakePowerBi));
+            MakePowerBi,
+            MakeRoleClient ?? (() => new TomRoleClient())));
         return command;
     }
 }

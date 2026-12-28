@@ -57,27 +57,40 @@ public sealed class InteractiveTests : IDisposable
         }
     }
 
-    private sealed record Outcome(int Code, string? Kind, SyncRequest? Request, KindOptions? Options, SemanticModelRoleRequest? Role, string Text, Script Script);
+    private sealed record Outcome(
+        int Code,
+        string? Kind,
+        SyncRequest? Request,
+        KindOptions? Options,
+        SemanticModelRoleRequest? Role,
+        SemanticModelRoleFileRequest? RoleFile,
+        string Text,
+        Script Script);
 
     private static Outcome Run(params string[] answers)
     {
         using var scope = new ConsoleScope();
         var script = new Script(answers);
-        (string? Kind, SyncRequest? Request, KindOptions? Options, SemanticModelRoleRequest? Role) seen = default;
+        (string? Kind, SyncRequest? Request, KindOptions? Options, SemanticModelRoleRequest? Role, SemanticModelRoleFileRequest? RoleFile) seen = default;
         var code = new Wizard(
             script,
             (kind, request, options) =>
             {
-                seen = (kind, request, options, null);
+                seen = (kind, request, options, null, null);
                 return ExitCodes.Ok;
             },
             role =>
             {
-                seen = (null, null, null, role);
+                seen = (null, null, null, role, null);
+                return ExitCodes.Ok;
+            },
+            file =>
+            {
+                seen = (null, null, null, null, file);
                 return ExitCodes.Ok;
             }).Run();
         Assert.Equal(0, script.Left);
-        return new Outcome(code, seen.Kind, seen.Request, seen.Options, seen.Role, Echo.StripAnsi(scope.Out.Output + scope.Err.Output), script);
+        return new Outcome(code, seen.Kind, seen.Request, seen.Options, seen.Role, seen.RoleFile, Echo.StripAnsi(scope.Out.Output + scope.Err.Output), script);
     }
 
     [Fact]
@@ -171,14 +184,81 @@ public sealed class InteractiveTests : IDisposable
         Assert.Null(run.Request.OnSuccess);
     }
 
+    private static Outcome RunRole(string action, params string[] answers) =>
+        Run(["semantic-model", "roles (RLS / OLS)", action, .. answers]);
+
     [Fact]
     public void RoleActivities()
     {
-        var list = Run("semantic-model", "RLS: list roles", "execute", Item, "No", "No", "Yes").Role!;
+        var list = RunRole("list roles", "execute", Item, "No", "No", "Yes").Role!;
         Assert.Equal((XmlaRoleAction.List, false), (list.Action, list.DryRun));
-        var add = Run("semantic-model", "RLS: add member", "dry_targets", Item, "No", "Reader", "a@b.c", "Yes").Role!;
+        var add = RunRole("add member", "dry_targets", Item, "No", "Reader", "a@b.c", "Yes").Role!;
         Assert.Equal((XmlaRoleAction.MemberAdd, "Reader", "a@b.c", true), (add.Action, add.RoleName, add.MemberName, add.DryRun));
-        Assert.Equal(XmlaRoleAction.MemberRemove, Run("semantic-model", "RLS: remove member", "execute", Item, "No", "R", "m", "Yes", "Yes").Role!.Action);
+        Assert.Equal(XmlaRoleAction.MemberRemove, RunRole("remove member", "execute", Item, "No", "R", "m", "Yes", "Yes").Role!.Action);
+    }
+
+    [Fact]
+    public void RoleChangeActivities()
+    {
+        var create = RunRole("create role", "execute", Item, "No", "Sales", "", "ReadRefresh", "No", "Yes");
+        Assert.Equal(
+            (XmlaRoleAction.RoleCreate, "Sales", null, "ReadRefresh", false),
+            (create.Role!.Action, create.Role.RoleName, create.Role.Description, create.Role.Permission, create.Role.Silent));
+        Assert.Contains("permission:", create.Text, StringComparison.Ordinal);
+
+        Assert.Equal(XmlaRoleAction.RoleDelete, RunRole("delete role", "dry_targets", Item, "No", "Old", "Yes").Role!.Action);
+
+        var rename = RunRole("rename role", "dry_targets", Item, "No", "A", "B", "Yes").Role!;
+        Assert.Equal((XmlaRoleAction.RoleRename, "A", "B"), (rename.Action, rename.RoleName, rename.NewName));
+
+        var filter = RunRole("set table filter (RLS)", "dry_targets", Item, "No", "R", "Sales", "[Country] = \"UK\"", "Yes").Role!;
+        Assert.Equal((XmlaRoleAction.FilterSet, "Sales", "[Country] = \"UK\""), (filter.Action, filter.Table, filter.Expression));
+        Assert.Equal(XmlaRoleAction.FilterClear, RunRole("clear table filter", "dry_targets", Item, "No", "R", "Sales", "Yes").Role!.Action);
+
+        var ols = RunRole("set object-level security (OLS)", "dry_targets", Item, "No", "R", "Sales", "Margin", "none", "Yes").Role!;
+        Assert.Equal((XmlaRoleAction.OlsSet, "Sales", "Margin", "none"), (ols.Action, ols.Table, ols.Column, ols.Access));
+        var clear = RunRole("clear object-level security", "dry_targets", Item, "No", "R", "Sales", "", "Yes").Role!;
+        Assert.Equal((XmlaRoleAction.OlsClear, null, null), (clear.Action, clear.Column, clear.Access));
+    }
+
+    [Fact]
+    public void RoleSetNeedsSomethingToChange()
+    {
+        var run = RunRole("set role description / permission", "dry_targets", Item, "No", "R", "", "(keep)", "", "Administrator", "Yes");
+        Assert.Contains("Change the description, the permission or both.", run.Text, StringComparison.Ordinal);
+        Assert.Equal((XmlaRoleAction.RoleSet, null, "Administrator"), (run.Role!.Action, run.Role.Description, run.Role.Permission));
+    }
+
+    [Fact]
+    public void RoleFileActivities()
+    {
+        var export = RunRole("export roles to a file", "execute", Item, "No", "dev", "Yes", "No", "No", "Yes").RoleFile!;
+        Assert.Equal((RoleFileAction.Export, true, false, null), (export.Action, export.IncludeMembers, export.Silent, export.Manifest));
+        Assert.Equal([Item], export.OriginValues);
+        Assert.Equal(["dev"], export.TargetValues);
+        Assert.Null(RunRole("export roles to a file", "dry_targets", Item, "No", "", "No", "No", "Yes").RoleFile!.TargetValues);
+
+        var compare = RunRole("compare roles with a file or model", "execute", "file", "dev", Item, "No", "Yes", "No", "No", "Yes");
+        Assert.Equal((RoleFileAction.Compare, true, false), (compare.RoleFile!.Action, compare.RoleFile.Prune, compare.RoleFile.IncludeMembers));
+        Assert.Equal(["dev"], compare.RoleFile.OriginValues);
+        Assert.Equal([Item], compare.RoleFile.TargetValues);
+        Assert.DoesNotContain("silent:", compare.Text, StringComparison.Ordinal);
+        Assert.Contains("Enter roles file (stem or *.roles.json)", compare.Script.Asked);
+
+        var stem = _tmp.Combine("roles");
+        var apply = RunRole("apply roles from a file or model", "execute", "origin", Item, Item, "No", "Yes", "Yes", "Yes", "Yes", stem, "Yes").RoleFile!;
+        Assert.Equal((RoleFileAction.Apply, true, true, true, stem), (apply.Action, apply.Prune, apply.IncludeMembers, apply.Silent, apply.Manifest));
+        Assert.Equal([Item], apply.OriginValues);
+        Assert.Equal([Item], apply.TargetValues);
+    }
+
+    [Fact]
+    public void RoleManifestAsksBeforeReplacing()
+    {
+        var stem = _tmp.Combine("roles");
+        _tmp.Write("roles.ftdep", "{}");
+        Assert.Null(RunRole("export roles to a file", "execute", Item, "No", "", "No", "No", "Yes", stem, "No", "Yes").RoleFile!.Manifest);
+        Assert.Equal(stem, RunRole("export roles to a file", "execute", Item, "No", "", "No", "No", "Yes", stem, "Yes", "Yes").RoleFile!.Manifest);
     }
 
     [Fact]
@@ -221,6 +301,7 @@ public sealed class InteractiveTests : IDisposable
                 request.OnSuccess!(success);
                 return ExitCodes.Ok;
             },
+            _ => ExitCodes.Ok,
             _ => ExitCodes.Ok).Run();
         Assert.Equal(0, script.Left);
         return scope.Out.Output + scope.Err.Output;

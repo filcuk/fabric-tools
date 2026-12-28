@@ -56,6 +56,7 @@ public static class SyncCommon
         [ManifestKinds.VariableLibrary] = "VariableLibrary",
         [ManifestKinds.Environment] = "Environment",
         [ManifestKinds.SemanticModel] = "SemanticModel",
+        [ManifestKinds.SemanticModelRole] = "SemanticModel",
         [ManifestKinds.PaginatedReport] = "PaginatedReport",
     };
 
