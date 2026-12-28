@@ -102,8 +102,16 @@
   .matrix td.gap { color: var(--warn); }
 
   /* hierarchy */
-  .htools { display: flex; gap: 8px; margin-bottom: 16px; align-items: center; }
+  .hwrap { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
+  .htools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
   .htools .legend { margin: 0 0 0 8px; }
+  .hcanvas { flex: 1; overflow: auto; padding: 16px 24px 48px; }
+  .minimap { position: absolute; right: 16px; bottom: 16px; display: none; overflow: hidden; cursor: pointer; touch-action: none;
+             background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, .45); opacity: .92; }
+  .minimap.on { display: block; }
+  .minimap:hover { opacity: 1; }
+  .mm-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; padding: 16px 24px 48px; }
+  .mm-view { position: absolute; border: 1px solid var(--accent); background: rgba(95, 179, 249, .12); pointer-events: none; }
   .h, .h ul { list-style: none; margin: 0; padding: 0; }
   .h li { display: flex; align-items: center; position: relative; }
   .h ul { display: flex; flex-direction: column; padding-left: 20px; position: relative; }
@@ -156,7 +164,11 @@
   </div>
   <div class="view" id="view-matrix"><div class="wide" id="matrix"></div></div>
   <div class="view" id="view-flags"><div class="wide" id="flags"></div></div>
-  <div class="view" id="view-hier"><div class="wide" id="hier"></div></div>
+  <div class="view" id="view-hier"><div class="hwrap">
+    <div class="htools" id="htools"></div>
+    <div class="hcanvas" id="hier"></div>
+    <div class="minimap" id="minimap" title="Click or drag to move the view"><div class="mm-inner" id="mmInner"></div><div class="mm-view" id="mmView"></div></div>
+  </div></div>
 </main>
 <script>
 const CLI = /*__CLI_DATA__*/null;
@@ -612,13 +624,49 @@ function renderHier() {
     }
     return h + "</li>";
   }
-  document.getElementById("hier").innerHTML = `<div class="htools">
+  document.getElementById("htools").innerHTML = `
       <button class="small" data-h="collapse">Collapse all</button>
       <button class="small" data-h="groups">Expand groups</button>
       <button class="small" data-h="all">Expand all + options</button>
       ${iss ? '<button class="small" data-h="issues">Expand to issues</button>' : ""}
-      <span class="legend">Click a box to expand; ↗ opens it in the Explorer. Leaf commands expand into their options (<span style="color:var(--err)">red</span> = required, … = repeatable, ‹v› = takes a value).</span>
-    </div><ul class="h">${node(CLI, [])}</ul>`;
+      <span class="legend">Click a box to expand; ↗ opens it in the Explorer. Leaf commands expand into their options (<span style="color:var(--err)">red</span> = required, … = repeatable, ‹v› = takes a value).</span>`;
+  document.getElementById("hier").innerHTML = `<ul class="h">${node(CLI, [])}</ul>`;
+  updateMinimap(true);
+}
+
+// ---------- hierarchy minimap ----------
+// A scaled copy of the tree with a rectangle for the visible part; shown only when the tree overflows.
+const MM_MAX = { w: 220, h: 160 };
+let mmScale = 1;
+function updateMinimap(rebuild) {
+  const c = document.getElementById("hier"), mm = document.getElementById("minimap");
+  const over = c.clientWidth && (c.scrollWidth > c.clientWidth + 1 || c.scrollHeight > c.clientHeight + 1);
+  mm.classList.toggle("on", !!over);
+  if (!over) return;
+  mmScale = Math.min(MM_MAX.w / c.scrollWidth, MM_MAX.h / c.scrollHeight);
+  if (rebuild) {
+    const inner = document.getElementById("mmInner");
+    inner.innerHTML = c.innerHTML;
+    inner.style.width = c.scrollWidth + "px";
+    inner.style.transform = `scale(${mmScale})`;
+    mm.style.width = Math.ceil(c.scrollWidth * mmScale) + "px";
+    mm.style.height = Math.ceil(c.scrollHeight * mmScale) + "px";
+  }
+  const v = document.getElementById("mmView").style;
+  v.left = c.scrollLeft * mmScale + "px"; v.top = c.scrollTop * mmScale + "px";
+  v.width = c.clientWidth * mmScale + "px"; v.height = c.clientHeight * mmScale + "px";
+}
+{
+  const c = document.getElementById("hier"), mm = document.getElementById("minimap");
+  c.addEventListener("scroll", () => updateMinimap(false));
+  new ResizeObserver(() => updateMinimap(true)).observe(c);
+  const jump = e => {
+    const r = mm.getBoundingClientRect();
+    c.scrollLeft = (e.clientX - r.left) / mmScale - c.clientWidth / 2;
+    c.scrollTop = (e.clientY - r.top) / mmScale - c.clientHeight / 2;
+  };
+  mm.addEventListener("pointerdown", e => { mm.setPointerCapture(e.pointerId); jump(e); });
+  mm.addEventListener("pointermove", e => { if (mm.hasPointerCapture(e.pointerId)) jump(e); });
 }
 function hierExpand(mode) {
   hOpen.clear(); hOpen.add("");
@@ -631,7 +679,7 @@ function hierExpand(mode) {
   });
   if (mode === "issues") for (const k of [...hOpen]) if (k && !k.startsWith("opt:") && !subtreeIssues(nodeAt(k.split(" ")), k.split(" "))) hOpen.delete(k);
 }
-document.getElementById("hier").addEventListener("click", e => {
+document.getElementById("view-hier").addEventListener("click", e => {
   const t = e.target;
   if (t.dataset.go !== undefined) return select(t.dataset.go ? t.dataset.go.split(" ") : []);
   if (t.dataset.h) { hierExpand(t.dataset.h); return renderHier(); }
